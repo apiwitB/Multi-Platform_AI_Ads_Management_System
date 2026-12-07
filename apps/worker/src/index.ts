@@ -1,43 +1,98 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis as IORedis } from 'ioredis';
 import { loadEnv } from '@ads/config';
-import { SmartBossClient } from '@ads/clients';
+import { SmartBossClient, GoogleAdsClient } from '@ads/clients';
+import { createDb } from '@ads/db';
 import { runHeartbeat } from './jobs/heartbeat/heartbeat.js';
-import { JOB_HEARTBEAT, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
+import { runExecute, type ExecuteJob } from './jobs/execute/run.js';
+import { drainOutbox } from './jobs/outbox/drain.js';
+import { reconcile } from './jobs/reconcile/reconcile.js';
+import { JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
 
 async function main(): Promise<void> {
   const env = loadEnv(process.env);
-
-  // BullMQ requires maxRetriesPerRequest=null for workers.
   const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
-  const queue = new Queue(QUEUE_SYSTEM, { connection });
+  const { db, close } = createDb(env.DATABASE_URL);
 
   const smartboss =
     env.SMARTBOSS_BASE_URL && env.SMARTBOSS_TOKEN
       ? new SmartBossClient({ baseUrl: env.SMARTBOSS_BASE_URL, token: env.SMARTBOSS_TOKEN })
       : null;
+  const google =
+    env.GOOGLE_ADS_CLIENT_ID && env.GOOGLE_ADS_CLIENT_SECRET && env.GOOGLE_ADS_REFRESH_TOKEN
+      ? new GoogleAdsClient({
+          clientId: env.GOOGLE_ADS_CLIENT_ID,
+          clientSecret: env.GOOGLE_ADS_CLIENT_SECRET,
+          refreshToken: env.GOOGLE_ADS_REFRESH_TOKEN,
+          apiVersion: env.GOOGLE_ADS_API_VERSION,
+          ...(env.GOOGLE_ADS_LOGIN_CUSTOMER_ID ? { loginCustomerId: env.GOOGLE_ADS_LOGIN_CUSTOMER_ID } : {}),
+        })
+      : null;
 
-  const worker = new Worker(
+  const execQueue = new Queue(QUEUE_EXECUTE, { connection });
+
+  const system = new Worker(
     QUEUE_SYSTEM,
     async (job) => {
-      if (job.name !== JOB_HEARTBEAT) throw new Error(`unknown job ${job.name}`);
-      const out = await runHeartbeat({ redis: connection, smartboss });
-      console.log(JSON.stringify({ event: 'job.heartbeat', ...out }));
-      return out;
+      if (job.name === JOB_HEARTBEAT) {
+        const out = await runHeartbeat({ redis: connection, smartboss });
+        console.log(JSON.stringify({ event: 'job.heartbeat', ...out }));
+        return out;
+      }
+      if (job.name === JOB_RECONCILE) {
+        const out = await reconcile({
+          db,
+          enqueueExecute: async (orgId, proposalId) => {
+            await execQueue.add('execute', { orgId, proposalId }, { jobId: `exec-${proposalId}`, attempts: 1, removeOnComplete: 500, removeOnFail: 500 });
+          },
+        });
+        console.log(JSON.stringify({ event: 'job.reconcile', ...out }));
+        return out;
+      }
+      throw new Error(`unknown job ${job.name}`);
     },
     { connection, concurrency: 1 },
   );
 
-  await registerSchedules(queue);
-  // Run once on boot so /ready and SmartBoss see us without waiting 5 minutes.
-  await queue.add(JOB_HEARTBEAT, {}, { removeOnComplete: 10, removeOnFail: 50 });
+  const execute = new Worker(
+    QUEUE_EXECUTE,
+    async (job) => {
+      const data = job.data as ExecuteJob;
+      return runExecute({ db, google, appMode: env.APP_MODE, globalKillSwitch: env.GLOBAL_KILL_SWITCH }, data);
+    },
+    { connection, concurrency: 1 }, // one execute at a time: keeps per-account writes ordered (docs/design/03)
+  );
 
-  console.log(`worker up, smartboss ${smartboss ? 'configured' : 'NOT configured (heartbeat stays local)'}`);
+  const sysQueue = new Queue(QUEUE_SYSTEM, { connection });
+  await registerSchedules(sysQueue);
+  await sysQueue.add(JOB_HEARTBEAT, {}, { removeOnComplete: 10, removeOnFail: 50 });
+  await sysQueue.add(JOB_RECONCILE, {}, { removeOnComplete: 10, removeOnFail: 50 });
+
+  // Outbox drain every 5s. In-process loop with an overlap guard; rows are claimed with SKIP LOCKED.
+  let draining = false;
+  const drainTimer = setInterval(() => {
+    if (draining) return;
+    draining = true;
+    drainOutbox(db, smartboss)
+      .then((c) => {
+        if (c.sent || c.retried || c.dead) console.log(JSON.stringify({ event: 'outbox.drain', ...c }));
+      })
+      .catch((err: unknown) => console.error(JSON.stringify({ event: 'outbox.error', error: String(err) })))
+      .finally(() => {
+        draining = false;
+      });
+  }, 5_000);
+
+  console.log(`worker up. smartboss=${smartboss ? 'on' : 'off'} google=${google ? 'on' : 'off'} mode=${env.APP_MODE}`);
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`worker stopping on ${signal}`);
-    await worker.close(); // waits for the running job
-    await queue.close();
+    clearInterval(drainTimer);
+    await execute.close(); // waits for a running execute to finish
+    await system.close();
+    await sysQueue.close();
+    await execQueue.close();
+    await close();
     connection.disconnect();
     process.exit(0);
   };

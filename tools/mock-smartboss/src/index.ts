@@ -48,6 +48,7 @@ const server = createServer(async (req, res) => {
   if (method === 'POST' && (path === '/cards' || path === '/messages' || path === '/typing')) {
     return send(res, 200, { ok: true, received: true });
   }
+  if (method === 'PATCH' && path.startsWith('/cards/')) return send(res, 200, { ok: true });
   if (method === 'GET' && path === '/group') {
     return send(res, 200, { members: [{ id: 'u_mock', name: 'Mock Approver' }] });
   }

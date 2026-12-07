@@ -27,6 +27,19 @@ export class SmartBossClient {
     return this.request('POST', '/heartbeat', body);
   }
 
+  /** Create an approval card. Idempotent on external_id (docs/design/07 §2). */
+  createCard(card: Record<string, unknown>): Promise<SmartBossResult<{ card_id?: string }>> {
+    return this.request('POST', '/cards', card);
+  }
+
+  updateCard(externalId: string, patch: Record<string, unknown>): Promise<SmartBossResult> {
+    return this.request('PATCH', `/cards/${encodeURIComponent(externalId)}`, patch);
+  }
+
+  sendMessage(text: string): Promise<SmartBossResult> {
+    return this.request('POST', '/messages', { text });
+  }
+
   private async request<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<SmartBossResult<T>> {
     try {
       const res = await this.fetchImpl(this.base + path, {

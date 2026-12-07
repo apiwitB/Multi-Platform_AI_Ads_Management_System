@@ -29,6 +29,15 @@ export const EnvSchema = z
     SMARTBOSS_WEBHOOK_SECRET: optStr,
     SMARTBOSS_WEBHOOK_MAX_SKEW_SEC: z.coerce.number().int().positive().default(300),
 
+    /** M2 is single-tenant: the SmartBoss webhook maps to this org (multi-tenant later, docs/design/07 §3). */
+    SMARTBOSS_ORG_ID: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a uuid').optional(),
+
+    GOOGLE_ADS_CLIENT_ID: optStr,
+    GOOGLE_ADS_CLIENT_SECRET: optStr,
+    GOOGLE_ADS_REFRESH_TOKEN: optStr,
+    GOOGLE_ADS_LOGIN_CUSTOMER_ID: optStr,
+    GOOGLE_ADS_API_VERSION: z.string().regex(/^v\d+$/).default('v26'),
+
     AI_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(20),
   })
   .superRefine((env, ctx) => {

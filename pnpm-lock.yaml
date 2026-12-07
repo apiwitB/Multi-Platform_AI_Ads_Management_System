@@ -226,12 +226,18 @@ importers:
       '@nestjs/platform-fastify':
         specifier: ^11.2.12
         version: 11.2.12(@nestjs/common@11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@11.2.12(@nestjs/common@11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(reflect-metadata@0.2.2)(rxjs@7.8.2))
+      bullmq:
+        specifier: ^5.81.6
+        version: 5.81.6(supports-color@7.2.0)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
+      ioredis:
+        specifier: ^5.11.1
+        version: 5.11.1(supports-color@7.2.0)
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -249,12 +255,24 @@ importers:
       '@ads/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@ads/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@ads/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@ads/execute':
+        specifier: workspace:*
+        version: link:../../packages/execute
       '@ads/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       bullmq:
         specifier: ^5.81.6
         version: 5.81.6(supports-color@7.2.0)
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       ioredis:
         specifier: ^5.11.1
         version: 5.11.1(supports-color@7.2.0)
@@ -276,6 +294,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@ads/config':
+        specifier: workspace:*
+        version: link:../config
       '@ads/shared':
         specifier: workspace:*
         version: link:../shared
@@ -292,10 +313,27 @@ importers:
       drizzle-kit:
         specifier: ^0.31.0
         version: 0.31.11
+      tsx:
+        specifier: ~4.23.15
+        version: 4.23.15
 
-  packages/engine: {}
+  packages/engine:
+    dependencies:
+      '@ads/shared':
+        specifier: workspace:*
+        version: link:../shared
 
-  packages/execute: {}
+  packages/execute:
+    dependencies:
+      '@ads/clients':
+        specifier: workspace:*
+        version: link:../clients
+      '@ads/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@ads/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared: {}
 

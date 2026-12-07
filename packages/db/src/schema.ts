@@ -165,6 +165,8 @@ export const proposals = pgTable(
     changeType: text('change_type').notNull(),
     entityLevel: text('entity_level').notNull(),
     entityExternalId: text('entity_external_id').notNull(),
+    /** Platform ids needed to read/write the entity, e.g. {customerId, campaignId, adGroupId, criterionId}. */
+    target: jsonb('target').notNull().default(sql`'{}'::jsonb`),
     /** Used with the partial unique index below: one open proposal per entity. */
     entityKey: text('entity_key').notNull(),
     dedupeKey: text('dedupe_key'),

@@ -2,9 +2,13 @@
 import type { Queue } from 'bullmq';
 
 export const QUEUE_SYSTEM = 'system';
+export const QUEUE_EXECUTE = 'execute';
 export const JOB_HEARTBEAT = 'heartbeat';
+export const JOB_RECONCILE = 'reconcile';
 export const HEARTBEAT_EVERY_MS = 5 * 60_000;
+export const RECONCILE_EVERY_MS = 5 * 60_000;
 
 export async function registerSchedules(queue: Queue): Promise<void> {
   await queue.upsertJobScheduler(JOB_HEARTBEAT, { every: HEARTBEAT_EVERY_MS }, { name: JOB_HEARTBEAT, data: {} });
+  await queue.upsertJobScheduler(JOB_RECONCILE, { every: RECONCILE_EVERY_MS }, { name: JOB_RECONCILE, data: {} });
 }

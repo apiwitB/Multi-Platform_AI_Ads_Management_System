@@ -15,8 +15,12 @@
   "dependencies": {
     "@ads/clients": "workspace:*",
     "@ads/config": "workspace:*",
+    "@ads/db": "workspace:*",
+    "@ads/engine": "workspace:*",
+    "@ads/execute": "workspace:*",
     "@ads/shared": "workspace:*",
     "bullmq": "^5.81.6",
+    "drizzle-orm": "^0.45.4",
     "ioredis": "^5.11.1"
   }
 }

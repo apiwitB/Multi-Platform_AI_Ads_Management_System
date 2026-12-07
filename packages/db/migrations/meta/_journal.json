@@ -15,6 +15,13 @@
       "when": 1796629250949,
       "tag": "0001_rls_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796630281262,
+      "tag": "0002_proposal_target",
+      "breakpoints": true
     }
   ]
 }

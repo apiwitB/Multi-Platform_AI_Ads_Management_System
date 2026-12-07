@@ -9,5 +9,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ads/clients": "workspace:*",
+    "@ads/engine": "workspace:*",
+    "@ads/shared": "workspace:*"
   }
 }
