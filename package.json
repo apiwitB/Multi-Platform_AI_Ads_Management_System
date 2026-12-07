@@ -1,0 +1,24 @@
+{
+  "name": "multi-platform-ai-ads",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "turbo": "latest",
+    "typescript": "latest",
+    "eslint": "latest",
+    "typescript-eslint": "latest",
+    "dependency-cruiser": "latest",
+    "vitest": "latest",
+    "prettier": "latest"
+  }
+}

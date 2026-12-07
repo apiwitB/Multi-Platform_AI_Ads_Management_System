@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "approve",
+        "revise",
+        "reject"
+      ]
+    },
+    "confidence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "scores": {
+      "type": "object",
+      "properties": {
+        "data_quality": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "evidence_support": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "change_risk": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "past_similarity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "data_quality",
+        "evidence_support",
+        "change_risk",
+        "past_similarity"
+      ]
+    },
+    "why": {
+      "type": "string"
+    },
+    "revision_notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "verdict",
+    "confidence",
+    "scores",
+    "why",
+    "revision_notes"
+  ]
+}

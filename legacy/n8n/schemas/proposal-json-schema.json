@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "required": [
+    "proposals"
+  ],
+  "properties": {
+    "proposals": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": [
+          "action",
+          "proposed_amount",
+          "criterion_id",
+          "search_terms",
+          "reason",
+          "evidence",
+          "expected_impact",
+          "risk"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "set_campaign_budget",
+              "pause_keyword",
+              "add_negative_keywords",
+              "set_keyword_bid"
+            ]
+          },
+          "proposed_amount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "บาท; 0 สำหรับคีย์เวิร์ด"
+          },
+          "criterion_id": {
+            "type": "string"
+          },
+          "search_terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ]
+            }
+          },
+          "expected_impact": {
+            "type": "string"
+          },
+          "risk": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

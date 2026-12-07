@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "สรุป 1-2 ประโยค ภาษาไทย อ้างอิงตัวเลขจริง"
+    },
+    "budget_limited": {
+      "type": "boolean"
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "problem",
+              "opportunity"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "metric",
+          "value"
+        ]
+      }
+    },
+    "keyword_findings": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "problem",
+              "opportunity"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "metric",
+          "value"
+        ]
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "budget_limited",
+    "findings",
+    "keyword_findings"
+  ]
+}

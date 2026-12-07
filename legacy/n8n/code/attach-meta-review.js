@@ -1,0 +1,32 @@
+// n8n Code node: Attach Meta Review
+// ported from workflows/smartboss-ads-agent-v6.json — uses n8n globals ($input, $json, $('Node'))
+
+// Merge each Manager review into its proposal (matched by position: the agent returns one item per input item, same order).
+// Numbers always stay as the code made them. Hard checks below can only make a proposal stricter, never looser.
+const cfg = $('Workflow Config').first().json;
+const props = $('Meta Proposal Valid?').all(0, $runIndex).map((i) => i.json);
+const revs = $input.all().map((i) => i.json.output ?? {});
+if (props.length !== revs.length) throw new Error('Meta Manager returned ' + revs.length + ' reviews for ' + props.length + ' proposals');
+const maxRev = Number(cfg.meta_manager_max_revisions ?? 1);
+const step = Math.min(Number(cfg.meta_budget_step_pct) || 20, Number(cfg.max_budget_change_pct) || 30);
+const clamp = (x) => Math.max(0, Math.min(100, Math.round(Number(x) || 0)));
+const kept = [];
+const out = props.map((p, i) => {
+  const r = revs[i];
+  const okVerdict = ['approve', 'revise', 'reject'].includes(r.verdict);
+  let verdict = okVerdict ? r.verdict : 'reject';
+  const confidence = clamp(r.confidence);
+  let why = String(r.why ?? '').trim() || (okVerdict ? '' : 'Manager ตอบผิดรูปแบบ');
+  const notes = String(r.revision_notes ?? '').trim();
+  let hard = '';
+  if (p.change_type !== 'meta_pause_adset' && Math.abs(Number(p.change_pct)) > step + 0.5) hard = 'ปรับงบ ' + p.change_pct + '% เกินขั้นของระบบ ' + step + '%';
+  else if (kept.some((k) => k.campaign_id === p.campaign_id && (k.level === 'campaign' || p.level === 'campaign' || (k.change_type === 'meta_pause_adset' && p.change_type === 'meta_pause_adset')))) hard = 'ขัดกับข้อเสนออื่นในแคมเปญเดียวกัน';
+  if (hard) { verdict = 'reject'; why = hard; }
+  const decision = verdict === 'reject' ? 'reject' : verdict === 'revise' ? ($runIndex < maxRev ? 'revise' : 'reject') : 'pass';
+  const reject_reason = decision !== 'reject' ? '' : hard || (verdict === 'reject' ? 'Manager ปฏิเสธ · ' + why : 'ตีกลับแล้วยังไม่ผ่าน (ครบ ' + maxRev + ' รอบ) · ' + (notes || why));
+  if (decision !== 'reject') kept.push(p);
+  const json = { ...p, verdict, confidence, scores: r.scores ?? {}, why, revision_notes: notes || why, decision, revision_round: $runIndex, reject_reason };
+  if (decision === 'pass') json.evidence = [...(p.evidence ?? []), { label: 'Manager AI', value: 'มั่นใจ ' + confidence + '% · ' + why.slice(0, 160) }];
+  return { json };
+});
+return out;

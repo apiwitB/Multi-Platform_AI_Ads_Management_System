@@ -1,0 +1,203 @@
+Daily 06:00 [main:0] -> Workflow Config
+Workflow Config [main:0] -> Route Trigger
+Heartbeat Every 5 Min [main:0] -> Workflow Config
+Smartboss Webhook [main:0] -> Verify Signature
+Verify Signature [main:0] -> Workflow Config
+Route Trigger [main:0] -> Route Daily By Platform
+Route Trigger [main:1] -> Route Daily By Platform
+Route Trigger [main:2] -> Claim Proposal
+Route Trigger [main:3] -> Guard Enabled?
+Route Trigger [main:4] -> Close Rejected Proposal
+Route Trigger [main:5] -> Send Heartbeat
+Fetch Campaign Metrics [main:0] -> Split Daily Rows
+Claim Proposal [main:0] -> Prepare Approved Change
+Claim Proposal [main:1] -> Log Claim Refused
+Split Daily Rows [main:0] -> Flatten Daily Rows
+Flatten Daily Rows [main:0] -> Send Rows To Smartboss
+Flatten Daily Rows [main:0] -> Only Analysis Window
+Send Rows To Smartboss [main:0] -> Mark Sync Complete
+Total Per Campaign [main:0] -> Compute KPI
+Compute KPI [main:0] -> Attach Keyword Candidates
+Enough Data? [main:0] -> Analysis Agent
+Enough Data? [main:1] -> Show Not Enough Data On Dashboard
+Analysis Agent [main:0] -> Optimization Agent
+GPT-6.1 Sol (Analysis) [ai_languageModel:0] -> Analysis Agent
+Analysis JSON Schema [ai_outputParser:0] -> Analysis Agent
+JSON Fixer (Analysis) [ai_languageModel:0] -> Analysis JSON Schema
+Optimization Agent [main:0] -> Split And Validate Proposals
+GPT-6.1 Sol (Optimization) [ai_languageModel:0] -> Optimization Agent
+Proposal JSON Schema [ai_outputParser:0] -> Optimization Agent
+JSON Fixer (Optimization) [ai_languageModel:0] -> Proposal JSON Schema
+Manager Agent [main:0] -> Attach Review
+GPT-6 Astra (Manager) [ai_languageModel:0] -> Manager Agent
+get_past_proposals [ai_tool:0] -> Manager Agent
+Review JSON Schema [ai_outputParser:0] -> Manager Agent
+JSON Fixer (Manager) [ai_languageModel:0] -> Review JSON Schema
+Attach Review [main:0] -> Send Back For Revision?
+Send Back For Revision? [main:0] -> Optimization Agent
+Send Back For Revision? [main:1] -> Pass Business Rules?
+Pass Business Rules? [main:0] -> Confidence ≥ 80%?
+Pass Business Rules? [main:1] -> Log Rule Violation
+Confidence ≥ 80%? [main:0] -> Once Per Change Per Day
+Confidence ≥ 80%? [main:1] -> Build Validate Request
+Once Per Change Per Day [main:0] -> Prepare Auto Change
+Chat Summary [main:0] -> Create Approval Card
+GPT-6 Luna (Chat Summary) [ai_languageModel:0] -> Chat Summary
+Prepare Auto Change [main:0] -> Kill Switch Off?
+Kill Switch Off? [main:0] -> Route Execute By Platform
+Kill Switch Off? [main:1] -> Log Kill Switch Block
+Kill Switch Off? [main:1] -> Blocked After Claim?
+Prepare Approved Change [main:0] -> Kill Switch Off?
+Read Current Value [main:0] -> Check Current Value
+Value Still Matches? [main:0] -> Apply Change
+Value Still Matches? [main:1] -> Result: Stale
+Apply Change [main:0] -> Read Back Value
+Apply Change [main:1] -> Result: Failed
+Result: Stale [main:0] -> Google Outcome
+Read Back Value [main:0] -> Result: Applied
+Result: Applied [main:0] -> Google Outcome
+Result: Failed [main:0] -> Google Outcome
+Route Outcome [main:0] -> Report Result To Smartboss
+Route Outcome [main:1] -> Post Auto Change In Chat
+Route Outcome [main:2] -> Ask Human With New Value
+Route Outcome [main:3] -> Post Auto Failure In Chat
+Route Outcome [main:4] -> Post Auto Stale In Chat
+Post Auto Change In Chat [main:0] -> Can Undo?
+Build Read Request [main:0] -> Read Current Value
+Check Current Value [main:0] -> Value Still Matches?
+Can Undo? [main:0] -> Offer Undo Card
+Fetch Keywords 7 Days [main:0] -> Fetch Search Terms 7 Days
+Fetch Search Terms 7 Days [main:0] -> Build Keyword Candidates
+Proposal Valid? [main:0] -> Manager Agent
+Proposal Valid? [main:1] -> Log Invalid Proposal
+Attach Keyword Candidates [main:0] -> Enough Data?
+Split And Validate Proposals [main:0] -> Proposal Valid?
+Blocked After Claim? [main:0] -> Report Kill Switch Block
+Budget Guard Every Hour [main:0] -> Workflow Config
+Cycle Due? [main:0] -> Forced Run?
+Forced Run? [main:0] -> Log Forced Run
+Forced Run? [main:1] -> Fetch GA4
+Log Forced Run [main:0] -> Fetch GA4
+Fetch GA4 [main:0] -> Fetch Search Console
+Fetch Search Console [main:0] -> Fetch GTM Live Version
+Fetch GTM Live Version [main:0] -> Fetch Recent Changes
+Fetch Recent Changes [main:0] -> Fetch Changed Items
+Fetch Month Spend [main:0] -> Check Sources
+Check Sources [main:0] -> Sources Ready?
+Sources Ready? [main:0] -> Fetch Keywords 7 Days
+Sources Ready? [main:0] -> Fetch Campaign Metrics
+Sources Ready? [main:1] -> Post Cycle Postponed
+Only Analysis Window [main:0] -> Total Per Campaign
+Guard Enabled? [main:0] -> Guard Fetch Spend
+Guard Fetch Spend [main:0] -> Guard Fetch Budgets
+Guard Fetch Budgets [main:0] -> Guard Fetch Today Terms
+Guard Fetch Today Terms [main:0] -> Guard Decide
+Guard Decide [main:0] -> Guard Once Per Day
+Guard Once Per Day [main:0] -> Route Guard Action
+Route Guard Action [main:0] -> Kill Switch Off?
+Route Guard Action [main:1] -> Guard Validate With Google
+Route Guard Action [main:2] -> Guard Post Alert
+Fetch Changed Items [main:0] -> Fetch Month Spend
+Build Validate Request [main:0] -> Validate With Google
+Validate With Google [main:0] -> Chat Summary
+Validate With Google [main:1] -> Log Google Rejected
+Guard Validate With Google [main:0] -> Guard Create Card
+Guard Validate With Google [main:1] -> Guard Post Alert
+Route Daily By Platform [main:0] -> Cycle Due?
+Route Daily By Platform [main:1] -> Meta Fetch Campaigns
+Route Daily By Platform [main:2] -> TikTok Fetch Campaigns
+Meta Fetch Campaigns [main:0] -> Meta Fetch Ad Sets
+Meta Fetch Ad Sets [main:0] -> Meta Fetch Insights 30 Days
+Meta Fetch Insights 30 Days [main:0] -> Meta Build Rows
+Meta Fetch Insights 30 Days [main:0] -> Meta Build Candidates
+Meta Build Rows [main:0] -> Meta Send Rows To Smartboss
+Meta Send Rows To Smartboss [main:0] -> Meta Mark Sync Complete
+Meta Build Candidates [main:0] -> Meta Enough Data?
+GPT-6.1 Sol (Meta) [ai_languageModel:0] -> Meta Optimization Agent
+Meta Proposal JSON Schema [ai_outputParser:0] -> Meta Optimization Agent
+JSON Fixer (Meta) [ai_languageModel:0] -> Meta Proposal JSON Schema
+Meta Optimization Agent [main:0] -> Meta Validate Proposals
+Meta Validate Proposals [main:0] -> Meta Proposal Valid?
+Meta Proposal Valid? [main:0] -> Meta Manager Agent
+Meta Proposal Valid? [main:1] -> Log Meta Invalid Proposal
+Validate With Meta [main:0] -> Meta Chat Summary
+Validate With Meta [main:1] -> Log Meta Rejected
+Route Execute By Platform [main:0] -> Meta Read Current Value
+Route Execute By Platform [main:1] -> Build Read Request
+Route Execute By Platform [main:2] -> TikTok Read Current Value
+Meta Read Current Value [main:0] -> Meta Check Current Value
+Meta Check Current Value [main:0] -> Meta Value Still Matches?
+Meta Value Still Matches? [main:0] -> Apply Meta Change
+Meta Value Still Matches? [main:1] -> Meta Result: Stale
+Apply Meta Change [main:0] -> Meta Read Back Value
+Apply Meta Change [main:1] -> Meta Result: Failed
+Meta Read Back Value [main:0] -> Meta Result: Applied
+Meta Result: Applied [main:0] -> Meta Outcome
+Meta Result: Failed [main:0] -> Meta Outcome
+Meta Result: Stale [main:0] -> Meta Outcome
+Meta Outcome [main:0] -> Write Meta Audit Log
+Meta Outcome [main:0] -> Report Meta Result To Smartboss
+Google Outcome [main:0] -> Write Audit Log
+Google Outcome [main:0] -> Route Outcome
+GPT-6 Astra (Meta Manager) [ai_languageModel:0] -> Meta Manager Agent
+get_past_proposals (Meta) [ai_tool:0] -> Meta Manager Agent
+Meta Review JSON Schema [ai_outputParser:0] -> Meta Manager Agent
+JSON Fixer (Meta Manager) [ai_languageModel:0] -> Meta Review JSON Schema
+Meta Manager Agent [main:0] -> Attach Meta Review
+Attach Meta Review [main:0] -> Meta Review Decision
+Meta Review Decision [main:0] -> Validate With Meta
+Meta Review Decision [main:1] -> Meta Optimization Agent
+Meta Review Decision [main:2] -> Log Meta Manager Rejected
+TikTok Fetch Campaigns [main:0] -> TikTok Fetch Ad Groups
+TikTok Fetch Ad Groups [main:0] -> TikTok Fetch Report 30 Days
+TikTok Fetch Report 30 Days [main:0] -> TikTok Build Rows
+TikTok Fetch Report 30 Days [main:0] -> TikTok Build Candidates
+TikTok Build Rows [main:0] -> TikTok Send Rows To Smartboss
+TikTok Send Rows To Smartboss [main:0] -> TikTok Mark Sync Complete
+TikTok Build Candidates [main:0] -> TikTok Enough Data?
+GPT-6.1 Sol (TikTok) [ai_languageModel:0] -> TikTok Optimization Agent
+TikTok Proposal JSON Schema [ai_outputParser:0] -> TikTok Optimization Agent
+JSON Fixer (TikTok) [ai_languageModel:0] -> TikTok Proposal JSON Schema
+TikTok Optimization Agent [main:0] -> TikTok Validate Proposals
+TikTok Validate Proposals [main:0] -> TikTok Proposal Valid?
+TikTok Proposal Valid? [main:0] -> TikTok Manager Agent
+TikTok Proposal Valid? [main:1] -> Log TikTok Invalid Proposal
+TikTok Read Live Before Card [main:0] -> TikTok Check Live Before Card
+TikTok Check Live Before Card [main:0] -> TikTok Still Valid Before Card?
+TikTok Still Valid Before Card? [main:0] -> TikTok Chat Summary
+TikTok Still Valid Before Card? [main:1] -> Log TikTok Stale Before Card
+TikTok Read Current Value [main:0] -> TikTok Check Current Value
+TikTok Check Current Value [main:0] -> TikTok Value Still Matches?
+TikTok Value Still Matches? [main:0] -> Apply TikTok Change
+TikTok Value Still Matches? [main:1] -> TikTok Result: Stale
+Apply TikTok Change [main:0] -> TikTok Read Back Value
+Apply TikTok Change [main:1] -> TikTok Result: Failed
+TikTok Read Back Value [main:0] -> TikTok Result: Applied
+TikTok Result: Applied [main:0] -> TikTok Outcome
+TikTok Result: Failed [main:0] -> TikTok Outcome
+TikTok Result: Stale [main:0] -> TikTok Outcome
+TikTok Outcome [main:0] -> Write TikTok Audit Log
+TikTok Outcome [main:0] -> Report TikTok Result To Smartboss
+GPT-6.1 Sol (Meta Analysis) [ai_languageModel:0] -> Meta Analysis Agent
+Meta Analysis JSON Schema [ai_outputParser:0] -> Meta Analysis Agent
+JSON Fixer (Meta Analysis) [ai_languageModel:0] -> Meta Analysis JSON Schema
+Meta Enough Data? [main:0] -> Meta Analysis Agent
+Meta Analysis Agent [main:0] -> Meta Optimization Agent
+Meta Chat Summary [main:0] -> Create Meta Approval Card
+GPT-6 Luna (Meta Chat Summary) [ai_languageModel:0] -> Meta Chat Summary
+GPT-6.1 Sol (TikTok Analysis) [ai_languageModel:0] -> TikTok Analysis Agent
+TikTok Analysis JSON Schema [ai_outputParser:0] -> TikTok Analysis Agent
+JSON Fixer (TikTok Analysis) [ai_languageModel:0] -> TikTok Analysis JSON Schema
+TikTok Enough Data? [main:0] -> TikTok Analysis Agent
+TikTok Analysis Agent [main:0] -> TikTok Optimization Agent
+GPT-6 Astra (TikTok Manager) [ai_languageModel:0] -> TikTok Manager Agent
+get_past_proposals (TikTok) [ai_tool:0] -> TikTok Manager Agent
+TikTok Review JSON Schema [ai_outputParser:0] -> TikTok Manager Agent
+JSON Fixer (TikTok Manager) [ai_languageModel:0] -> TikTok Review JSON Schema
+TikTok Manager Agent [main:0] -> Attach TikTok Review
+Attach TikTok Review [main:0] -> TikTok Review Decision
+TikTok Review Decision [main:0] -> TikTok Read Live Before Card
+TikTok Review Decision [main:1] -> TikTok Optimization Agent
+TikTok Review Decision [main:2] -> Log TikTok Manager Rejected
+TikTok Chat Summary [main:0] -> Create TikTok Approval Card
+GPT-6 Luna (TikTok Chat Summary) [ai_languageModel:0] -> TikTok Chat Summary
