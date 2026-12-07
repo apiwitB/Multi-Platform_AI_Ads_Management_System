@@ -16,9 +16,11 @@
     "db:down": "docker compose down"
   },
   "devDependencies": {
+    "@types/node": "~26.6.11",
     "dependency-cruiser": "~18.9.0",
     "eslint": "~10.16.0",
     "prettier": "~3.10.2",
+    "tsx": "~4.23.15",
     "turbo": "~2.11.13",
     "typescript": "~5.9.3",
     "typescript-eslint": "~8.74.0",

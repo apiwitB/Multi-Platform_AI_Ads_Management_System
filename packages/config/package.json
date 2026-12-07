@@ -9,5 +9,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ads/shared": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts"
   }
 }
