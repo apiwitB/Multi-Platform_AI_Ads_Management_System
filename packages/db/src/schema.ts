@@ -274,6 +274,90 @@ export const outbox = pgTable(
   (t) => [index('outbox_status_next_idx').on(t.status, t.nextAttemptAt)],
 );
 
+
+/** Campaign-level daily metrics synced from the platform (docs/design/01 §3). THB, major units. */
+export const dailyMetrics = pgTable(
+  'daily_metrics',
+  {
+    id,
+    orgId: orgId(),
+    adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
+    platform: platformEnum('platform').notNull(),
+    entityExternalId: text('entity_external_id').notNull(),
+    entityName: text('entity_name').notNull().default(''),
+    date: text('date').notNull(), // YYYY-MM-DD, Asia/Bangkok
+    cost: numeric('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+    clicks: integer('clicks').notNull().default(0),
+    impressions: integer('impressions').notNull().default(0),
+    conversions: numeric('conversions', { precision: 14, scale: 2 }).notNull().default('0'),
+    conversionsValue: numeric('conversions_value', { precision: 14, scale: 2 }).notNull().default('0'),
+    budgetAmount: numeric('budget_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+    budgetResource: text('budget_resource').notNull().default(''),
+    budgetShared: boolean('budget_shared').notNull().default(false),
+    channelType: text('channel_type').notNull().default(''),
+    status: text('status').notNull().default(''),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('daily_metrics_uq').on(t.orgId, t.adAccountId, t.entityExternalId, t.date)],
+);
+
+export const analysisRuns = pgTable(
+  'analysis_runs',
+  {
+    id,
+    orgId: orgId(),
+    adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
+    platform: platformEnum('platform').notNull(),
+    trigger: text('trigger').notNull(), // schedule | force | chat
+    windowFrom: text('window_from').notNull(),
+    windowTo: text('window_to').notNull(),
+    status: text('status').notNull().default('running'), // running | completed | failed | skipped
+    skipReason: text('skip_reason'),
+    candidatesCount: integer('candidates_count').notNull().default(0),
+    proposalsCreated: integer('proposals_created').notNull().default(0),
+    picksRejected: integer('picks_rejected').notNull().default(0),
+    error: text('error'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [index('analysis_runs_account_idx').on(t.orgId, t.adAccountId, t.startedAt)],
+);
+
+export const candidates = pgTable(
+  'candidates',
+  {
+    id,
+    orgId: orgId(),
+    runId: uuid('run_id').notNull().references(() => analysisRuns.id),
+    candidateKey: text('candidate_key').notNull(),
+    kind: text('kind').notNull(),
+    numbers: jsonb('numbers').notNull(),
+    why: text('why').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('candidates_run_idx').on(t.runId)],
+);
+
+/** Every AI call: model, token use, and whether the schema held. Cost per day comes from here later. */
+export const aiCalls = pgTable(
+  'ai_calls',
+  {
+    id,
+    orgId: orgId(),
+    runId: uuid('run_id'),
+    stage: text('stage').notNull(),
+    model: text('model').notNull(),
+    promptHash: text('prompt_hash').notNull(),
+    attempts: integer('attempts').notNull().default(1),
+    schemaOk: boolean('schema_ok').notNull(),
+    error: text('error'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ai_calls_run_idx').on(t.runId)],
+);
+
 export const schema = {
   orgs,
   users,
@@ -287,6 +371,10 @@ export const schema = {
   auditLog,
   webhookEvents,
   outbox,
+  dailyMetrics,
+  analysisRuns,
+  candidates,
+  aiCalls,
 };
 
 export type Proposal = typeof proposals.$inferSelect;

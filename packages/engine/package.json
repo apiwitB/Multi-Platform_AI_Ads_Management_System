@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@ads/shared": "workspace:*"
+    "@ads/shared": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

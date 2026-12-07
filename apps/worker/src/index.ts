@@ -7,7 +7,10 @@ import { runHeartbeat } from './jobs/heartbeat/heartbeat.js';
 import { runExecute, type ExecuteJob } from './jobs/execute/run.js';
 import { drainOutbox } from './jobs/outbox/drain.js';
 import { reconcile } from './jobs/reconcile/reconcile.js';
-import { JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
+import { runAnalyzeGoogle } from './jobs/analyze/google.js';
+import { adAccounts, type AppDb } from '@ads/db';
+import { and, eq } from 'drizzle-orm';
+import { JOB_ANALYZE_ALL, JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
 
 async function main(): Promise<void> {
   const env = loadEnv(process.env);
@@ -25,11 +28,21 @@ async function main(): Promise<void> {
           clientSecret: env.GOOGLE_ADS_CLIENT_SECRET,
           refreshToken: env.GOOGLE_ADS_REFRESH_TOKEN,
           apiVersion: env.GOOGLE_ADS_API_VERSION,
+          ...(env.GOOGLE_ADS_BASE_URL ? { baseUrl: env.GOOGLE_ADS_BASE_URL } : {}),
+          ...(env.GOOGLE_OAUTH_TOKEN_URL ? { tokenUrl: env.GOOGLE_OAUTH_TOKEN_URL } : {}),
           ...(env.GOOGLE_ADS_LOGIN_CUSTOMER_ID ? { loginCustomerId: env.GOOGLE_ADS_LOGIN_CUSTOMER_ID } : {}),
         })
       : null;
 
   const execQueue = new Queue(QUEUE_EXECUTE, { connection });
+
+  const analyzeDeps = {
+    db: db as AppDb,
+    google,
+    openai: env.OPENAI_API_KEY
+      ? { apiKey: env.OPENAI_API_KEY, model: env.AI_MODEL_OPTIMIZATION, ...(env.OPENAI_BASE_URL ? { baseUrl: env.OPENAI_BASE_URL } : {}) }
+      : null,
+  };
 
   const system = new Worker(
     QUEUE_SYSTEM,
@@ -48,6 +61,21 @@ async function main(): Promise<void> {
         });
         console.log(JSON.stringify({ event: 'job.reconcile', ...out }));
         return out;
+      }
+      if (job.name === JOB_ANALYZE_ALL) {
+        const accounts = await db
+          .select({ id: adAccounts.id, orgId: adAccounts.orgId })
+          .from(adAccounts)
+          .where(and(eq(adAccounts.platform, 'google'), eq(adAccounts.enabled, true)));
+        const results: unknown[] = [];
+        for (const a of accounts) {
+          try {
+            results.push(await runAnalyzeGoogle(analyzeDeps, { orgId: a.orgId, adAccountId: a.id, trigger: 'schedule' }));
+          } catch (err) {
+            console.error(JSON.stringify({ event: 'analyze.error', adAccountId: a.id, error: String(err) }));
+          }
+        }
+        return results;
       }
       throw new Error(`unknown job ${job.name}`);
     },

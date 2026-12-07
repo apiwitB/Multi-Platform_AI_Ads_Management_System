@@ -38,6 +38,12 @@ export const EnvSchema = z
     GOOGLE_ADS_LOGIN_CUSTOMER_ID: optStr,
     GOOGLE_ADS_API_VERSION: z.string().regex(/^v\d+$/).default('v26'),
 
+    OPENAI_API_KEY: optStr,
+    /** Overrides for local mocks only (tools/mock-platforms). Unset in real use. */
+    OPENAI_BASE_URL: optStr,
+    GOOGLE_ADS_BASE_URL: optStr,
+    GOOGLE_OAUTH_TOKEN_URL: optStr,
+    AI_MODEL_OPTIMIZATION: z.string().default('gpt-6.1-sol'),
     AI_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(20),
   })
   .superRefine((env, ctx) => {
