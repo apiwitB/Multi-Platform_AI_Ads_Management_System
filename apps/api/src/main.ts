@@ -1,10 +1,11 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
-import { loadEnv } from '@ads/config';
+import { loadEnv, loadEnvFile } from '@ads/config';
 import { AppModule } from './app.module.js';
 
 async function bootstrap(): Promise<void> {
+  loadEnvFile();
   const env = loadEnv(process.env);
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot({

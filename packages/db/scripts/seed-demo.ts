@@ -5,7 +5,9 @@ import { and, eq } from 'drizzle-orm';
 import { createDb } from '../src/client.js';
 import { adAccounts, orgs } from '../src/schema.js';
 import { createProposalDraft } from '../src/proposals.js';
+import { loadEnvFile } from '@ads/config';
 
+loadEnvFile();
 
 const ORG_ID = '11111111-1111-1111-1111-111111111111';
 const TEST_CUSTOMER = '1234567890';

@@ -1,6 +1,9 @@
 import argon2 from 'argon2';
 import { eq } from 'drizzle-orm';
 import { createDb, orgs, users, withOrg } from '@ads/db';
+import { loadEnvFile } from '@ads/config';
+
+loadEnvFile();
 
 async function main(): Promise<void> {
   const { DATABASE_URL, SEED_OWNER_ORG_ID, SEED_OWNER_EMAIL, SEED_OWNER_NAME, SEED_OWNER_PASSWORD } = process.env;

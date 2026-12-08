@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --ink: #172522;
+  --muted: #718078;
+  --line: #e4eae5;
+  --paper: #ffffff;
+  --canvas: #f4f7f4;
+  --forest: #18342e;
+  --lime: #c8f169;
+}
+
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
+  font-size: 14px;
+}
+button, input, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+::selection { background: #d9f4a3; color: #172522; }

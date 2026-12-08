@@ -1,6 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis as IORedis } from 'ioredis';
-import { loadEnv } from '@ads/config';
+import { loadEnv, loadEnvFile } from '@ads/config';
 import { SmartBossClient, GoogleAdsClient } from '@ads/clients';
 import { createDb } from '@ads/db';
 import { runHeartbeat } from './jobs/heartbeat/heartbeat.js';
@@ -13,6 +13,7 @@ import { and, eq } from 'drizzle-orm';
 import { JOB_ANALYZE_ALL, JOB_ANALYZE_ONE, JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
 
 async function main(): Promise<void> {
+  loadEnvFile();
   const env = loadEnv(process.env);
   const connection = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
   const { db, close } = createDb(env.DATABASE_URL);

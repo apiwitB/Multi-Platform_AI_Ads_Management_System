@@ -1,0 +1,111 @@
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const response = await fetch(path, { ...init, headers, credentials: 'same-origin', cache: 'no-store' });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = payload && typeof payload === 'object' && 'message' in payload
+      ? String((payload as { message: unknown }).message)
+      : `คำขอไม่สำเร็จ (${response.status})`;
+    throw new ApiError(detail, response.status);
+  }
+  return payload as T;
+}
+
+export function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const entry = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return entry?.slice(name.length + 1);
+}
+
+export interface User {
+  id: string;
+  org_id: string;
+  email: string;
+  name: string;
+  role: 'viewer' | 'operator' | 'admin' | 'owner';
+}
+
+export interface PageResult<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+export interface Proposal {
+  id: string;
+  platform: string;
+  source: string;
+  changeType: string;
+  entityLevel: string;
+  entityExternalId: string;
+  targetLabel: string;
+  before: unknown;
+  after: unknown;
+  changePct: string | number | null;
+  reason: string;
+  evidence: unknown[];
+  confidence: number | null;
+  managerReview: unknown;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  events?: ProposalEvent[];
+}
+
+export interface ProposalEvent {
+  id: number | string;
+  fromStatus: string | null;
+  toStatus: string;
+  actorType: string;
+  actorName: string | null;
+  note: string | null;
+  at: string;
+}
+
+export interface AnalysisRun {
+  id: string;
+  adAccountId: string;
+  platform: string;
+  trigger: string;
+  windowFrom: string;
+  windowTo: string;
+  status: string;
+  skipReason: string | null;
+  candidatesCount: number;
+  proposalsCreated: number;
+  picksRejected: number;
+  error: string | null;
+  summary: string | null;
+  findings: unknown;
+  aiCostUsd: string | number | null;
+  startedAt: string;
+  finishedAt: string | null;
+  candidates?: Array<Record<string, unknown>>;
+  ai_calls?: Array<Record<string, unknown>>;
+}
+
+export interface DashboardSummary {
+  range: { from: string; to: string };
+  accounts: Array<{
+    account_id: string;
+    account_name: string;
+    platform: string;
+    currency: string;
+    spend: number;
+    clicks: number;
+    impressions: number;
+    conversions: number;
+    value: number;
+    cpa: number | null;
+    roas: number;
+    ctr: number;
+  }>;
+  trend: Array<{ date: string; platform: string; spend: number; conversions: number; value: number }>;
+}

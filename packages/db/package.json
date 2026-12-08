@@ -11,7 +11,8 @@
     "test": "vitest run --passWithNoTests",
     "generate": "drizzle-kit generate",
     "migrate": "drizzle-kit migrate",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:demo-metrics": "tsx scripts/seed-demo-metrics.ts"
   },
   "dependencies": {
     "@ads/config": "workspace:*",

@@ -34,12 +34,12 @@ export const newOpaqueToken = (): string => randomBytes(32).toString('base64url'
 
 @Injectable()
 export class SessionGuard implements CanActivate {
-  constructor(@Inject(DB_HANDLE) private readonly handle: DbHandle, private readonly orgId: string | undefined) {}
+  constructor(@Inject(DB_HANDLE) private readonly handle: DbHandle, @Inject(AUTH_CONFIG) private readonly config: AuthConfig) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthRequest>();
     const raw = readCookie(req.headers.cookie, 'sid');
-    const orgId = this.orgId;
+    const orgId = this.config.orgId;
     if (!raw || !orgId) throw new UnauthorizedException();
     const now = new Date();
     const hash = sessionHash(raw);

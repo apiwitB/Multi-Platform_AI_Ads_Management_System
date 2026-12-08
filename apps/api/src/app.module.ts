@@ -29,7 +29,7 @@ export class AppModule {
         { provide: DB_HANDLE, useFactory: (): DbHandle => createDb(opts.databaseUrl) },
         { provide: REDIS_CLIENT, useFactory: (): Redis => new Redis(opts.redisUrl, { maxRetriesPerRequest: null }) },
         { provide: AUTH_CONFIG, useValue: opts.auth },
-        { provide: SessionGuard, useFactory: (handle: DbHandle) => new SessionGuard(handle, opts.auth.orgId), inject: [DB_HANDLE] },
+        SessionGuard,
         CsrfGuard,
         {
           provide: EXECUTE_QUEUE,
