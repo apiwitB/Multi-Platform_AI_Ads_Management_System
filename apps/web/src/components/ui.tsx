@@ -43,5 +43,6 @@ export function PaginationControls({ page, hasPrevious, hasNext, onPrevious, onN
   return <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e4eae5] px-5 py-3"><p className="text-xs text-slate-500">หน้า {page}</p><div className="flex gap-2"><button type="button" disabled={!hasPrevious} onClick={onPrevious} className="rounded-lg border border-[#dbe4dc] px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-[#f4f8f3] disabled:cursor-not-allowed disabled:opacity-40">← ก่อนหน้า</button><button type="button" disabled={!hasNext} onClick={onNext} className="rounded-lg border border-[#dbe4dc] px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-[#f4f8f3] disabled:cursor-not-allowed disabled:opacity-40">ถัดไป →</button></div></div>;
 }
 export function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <section className={`rounded-2xl border border-[#e4eae5] bg-white p-5 shadow-[0_2px_8px_rgba(20,40,30,0.025)] ${className}`}>{children}</section>;
+  // A caller's own background (e.g. the dark metric card) replaces the default white one.
+  return <section className={`rounded-2xl border border-[#e4eae5] ${/(^|\s)bg-/.test(className) ? '' : 'bg-white'} p-5 shadow-[0_2px_8px_rgba(20,40,30,0.025)] ${className}`}>{children}</section>;
 }

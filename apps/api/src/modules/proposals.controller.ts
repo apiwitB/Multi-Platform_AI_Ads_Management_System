@@ -4,6 +4,7 @@ import { measurements, proposalEvents, proposals, withOrg, type DbHandle } from 
 import { PLATFORMS, PROPOSAL_STATUSES } from '@ads/shared';
 import { AuthRequest, requireRole, SessionGuard } from '../auth/session.js';
 import { DB_HANDLE } from '../tokens.js';
+import { jsonSafe } from './json-safe.js';
 
 function cursor(value?: string): { createdAt: Date; id: string } | undefined {
   if (!value) return undefined;
@@ -55,7 +56,7 @@ export class ProposalsController {
       if (!proposal) return null;
       const events = await tx.select().from(proposalEvents).where(eq(proposalEvents.proposalId, id)).orderBy(desc(proposalEvents.at));
       const results = await tx.select().from(measurements).where(eq(measurements.proposalId, id)).orderBy(measurements.dayOffset);
-      return { ...proposal, events, measurements: results };
+      return { ...proposal, events: jsonSafe(events), measurements: results };
     });
     if (!result) throw new NotFoundException();
     return result;
