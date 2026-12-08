@@ -47,6 +47,8 @@ export const OrgSettingsSchema = z.object({
   enable_budget_guard: z.boolean().default(true),
   guard_auto_apply: z.boolean().default(false),
   guard_fast_pct: z.number().min(0).default(50),
+  /** Hours after this system changed a budget before the guard may propose another cut on it. */
+  guard_cooldown_hours: z.number().int().min(0).max(168).default(24),
 
   meta_result_action_types: z
     .array(z.string())

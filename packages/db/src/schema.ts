@@ -362,6 +362,20 @@ export const aiCalls = pgTable(
   (t) => [index('ai_calls_run_idx').on(t.runId)],
 );
 
+/** One chat alert per account, Bangkok day and kind (docs/design/01). */
+export const guardAlerts = pgTable(
+  'guard_alerts',
+  {
+    id,
+    orgId: orgId(),
+    adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
+    date: text('date').notNull(), // YYYY-MM-DD, Asia/Bangkok
+    kind: text('kind').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('guard_alerts_uq').on(t.adAccountId, t.date, t.kind)],
+);
+
 export const schema = {
   orgs,
   users,
@@ -379,6 +393,7 @@ export const schema = {
   analysisRuns,
   candidates,
   aiCalls,
+  guardAlerts,
 };
 
 export type Proposal = typeof proposals.$inferSelect;

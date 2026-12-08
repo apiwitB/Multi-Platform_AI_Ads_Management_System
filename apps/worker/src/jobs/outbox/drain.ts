@@ -1,5 +1,6 @@
 // Outbox drain: sends cards/messages to SmartBoss. Never touches ad platforms.
-import { claimOutboxBatch, markOutboxDead, markOutboxRetry, markOutboxSent, transition, withOrg, type AppDb, type OutboxRow } from '@ads/db';
+import { and, eq } from 'drizzle-orm';
+import { claimOutboxBatch, enqueueOutbox, markOutboxDead, markOutboxRetry, markOutboxSent, proposals, transition, withOrg, type AppDb, type OutboxRow } from '@ads/db';
 import type { SmartBossClient, SmartBossResult } from '@ads/clients';
 
 export interface DrainCounts {
@@ -33,15 +34,27 @@ export async function drainOutbox(db: AppDb, smartboss: SmartBossClient | null):
   return counts;
 }
 
+/** Card update telling SmartBoss that the guard withdrew a proposal. */
+export function cancelledCardPayload(proposalId: string): Record<string, unknown> {
+  return { external_id: proposalId, status: 'cancelled', message: 'ยกเลิกแล้ว: งบเดือนใกล้เกินหรือครบ' };
+}
+
+async function isCancelled(db: AppDb, orgId: string, proposalId: string): Promise<boolean> {
+  const [p] = await withOrg(db, orgId, (tx) =>
+    tx.select({ status: proposals.status }).from(proposals).where(and(eq(proposals.id, proposalId), eq(proposals.orgId, orgId))));
+  return p?.status === 'cancelled';
+}
+
 async function send(db: AppDb, sb: SmartBossClient, row: OutboxRow): Promise<SmartBossResult> {
   const p = row.payload as Record<string, unknown>;
   switch (row.kind) {
     case 'card.create': {
+      if (row.proposalId && (await isCancelled(db, row.orgId, row.proposalId))) return { ok: false, status: 410, error: 'proposal cancelled' };
       const res = await sb.createCard(p);
       if (res.ok && row.proposalId) {
         // Card exists on SmartBoss now: draft -> pending. Idempotent: a second run finds no draft.
         const cardId = (res.data as { card_id?: string } | undefined)?.card_id ?? String(p.external_id);
-        await withOrg(db, row.orgId, (tx) =>
+        const moved = await withOrg(db, row.orgId, (tx) =>
           transition(tx, {
             orgId: row.orgId,
             id: row.proposalId as string,
@@ -51,6 +64,12 @@ async function send(db: AppDb, sb: SmartBossClient, row: OutboxRow): Promise<Sma
             patch: { smartbossCardId: cardId },
           }),
         );
+        // Cancelled while the card was in flight: tell SmartBoss, or the card stays clickable.
+        if (!moved && (await isCancelled(db, row.orgId, row.proposalId))) {
+          const proposalId = row.proposalId;
+          await withOrg(db, row.orgId, (tx) =>
+            enqueueOutbox(tx, { orgId: row.orgId, kind: 'card.update', proposalId, payload: cancelledCardPayload(proposalId) }));
+        }
       }
       return res;
     }

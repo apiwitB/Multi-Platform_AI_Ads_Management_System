@@ -345,6 +345,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@ads/config':
+        specifier: workspace:*
+        version: link:../config
       '@ads/shared':
         specifier: workspace:*
         version: link:../shared

@@ -8,9 +8,10 @@ import { runExecute, type ExecuteJob } from './jobs/execute/run.js';
 import { drainOutbox } from './jobs/outbox/drain.js';
 import { reconcile } from './jobs/reconcile/reconcile.js';
 import { runAnalyzeGoogle } from './jobs/analyze/google.js';
+import { runGuardGoogle } from './jobs/guard/google.js';
 import { adAccounts, type AppDb } from '@ads/db';
 import { and, eq } from 'drizzle-orm';
-import { JOB_ANALYZE_ALL, JOB_ANALYZE_ONE, JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
+import { JOB_ANALYZE_ALL, JOB_ANALYZE_ONE, JOB_GUARD_ALL, JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
 
 async function main(): Promise<void> {
   loadEnvFile();
@@ -75,6 +76,23 @@ async function main(): Promise<void> {
             results.push(await runAnalyzeGoogle(analyzeDeps, { orgId: a.orgId, adAccountId: a.id, trigger: 'schedule' }));
           } catch (err) {
             console.error(JSON.stringify({ event: 'analyze.error', adAccountId: a.id, error: String(err) }));
+          }
+        }
+        return results;
+      }
+      if (job.name === JOB_GUARD_ALL) {
+        const accounts = await db
+          .select({ id: adAccounts.id, orgId: adAccounts.orgId })
+          .from(adAccounts)
+          .where(and(eq(adAccounts.platform, 'google'), eq(adAccounts.enabled, true)));
+        const results: unknown[] = [];
+        for (const a of accounts) {
+          try {
+            const out = await runGuardGoogle({ db, google, appMode: env.APP_MODE }, { orgId: a.orgId, adAccountId: a.id });
+            console.log(JSON.stringify({ event: 'guard.done', adAccountId: a.id, ...out }));
+            results.push(out);
+          } catch (err) {
+            console.error(JSON.stringify({ event: 'guard.error', adAccountId: a.id, error: String(err) }));
           }
         }
         return results;

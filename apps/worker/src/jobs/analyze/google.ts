@@ -1,7 +1,7 @@
 // analyze.google: sync -> KPI -> candidates -> AI optimization -> validate -> drafts (-> cards via outbox).
 // Docs: 03 §2, 05 §2, 06 §3-4. Does NOT import @ads/execute (only the execute job may).
 import { and, eq, gte, sql } from 'drizzle-orm';
-import { adAccounts, analysisRuns, aiCalls, candidates as candidatesTable, createProposalDraft, dailyMetrics, loadOrgSettings, outbox, withOrg, type AppDb } from '@ads/db';
+import { adAccounts, analysisRuns, aiCalls, candidates as candidatesTable, createProposalDraft, dailyMetrics, describeDraftError, loadOrgSettings, outbox, withOrg, type AppDb } from '@ads/db';
 import type { GoogleAdsClient } from '@ads/clients';
 import { fetchCampaignDaily, fetchKeywordPerf, fetchSearchTermPerf } from '@ads/clients';
 import {
@@ -285,7 +285,7 @@ export async function runAnalyzeGoogle(deps: AnalyzeDeps, args: { orgId: string;
       await createProposalDraft(deps.db, draft);
       created++;
     } catch (err) {
-      errors.push(`${c.candidate_id}: ${String(err).slice(0, 120)}`);
+      errors.push(`${c.candidate_id}: ${describeDraftError(err)}`);
     }
   }
   for (const [campaignId, g] of negGroups) {
@@ -301,7 +301,7 @@ export async function runAnalyzeGoogle(deps: AnalyzeDeps, args: { orgId: string;
       });
       created++;
     } catch (err) {
-      errors.push(`neg-${campaignId}: ${String(err).slice(0, 120)}`);
+      errors.push(`neg-${campaignId}: ${describeDraftError(err)}`);
     }
   }
 

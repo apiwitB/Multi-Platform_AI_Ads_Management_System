@@ -25,6 +25,8 @@ export interface DraftInput {
   managerReview?: Record<string, unknown> | null;
   expiresAt: Date;
   isAuto?: boolean;
+  /** Unique per org across all statuses: stops the same automatic card twice. */
+  dedupeKey?: string | null;
 }
 
 export async function createProposalDraft(db: AppDb, input: DraftInput): Promise<Proposal> {
@@ -41,6 +43,7 @@ export async function createProposalDraft(db: AppDb, input: DraftInput): Promise
         entityLevel: input.entityLevel,
         entityExternalId: input.entityExternalId,
         entityKey: input.entityKey,
+        dedupeKey: input.dedupeKey ?? null,
         target: input.target,
         targetLabel: input.targetLabel,
         before: input.before,
@@ -64,6 +67,21 @@ export async function createProposalDraft(db: AppDb, input: DraftInput): Promise
     });
     return row;
   });
+}
+
+/** Which "already exists" rule a failed draft insert hit, if any. */
+export function draftConflict(err: unknown): 'open_entity' | 'dedupe' | null {
+  const cause = (err as { cause?: { code?: string; constraint?: string } } | null)?.cause;
+  if (cause?.code !== '23505') return null;
+  if (cause.constraint === 'proposals_open_entity_uq') return 'open_entity';
+  if (cause.constraint === 'proposals_dedupe_uq') return 'dedupe';
+  return null;
+}
+
+/** Short text for a failed draft insert. A second open proposal for one entity is expected, so it gets plain words instead of the SQL. */
+export function describeDraftError(err: unknown): string {
+  if (draftConflict(err) === 'open_entity') return 'an open proposal already exists for this item';
+  return String(err).slice(0, 120);
 }
 
 /** Card body for SmartBoss (docs/design/07 §2). Ids and numbers come only from the stored proposal. */

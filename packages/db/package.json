@@ -12,7 +12,8 @@
     "generate": "drizzle-kit generate",
     "migrate": "drizzle-kit migrate",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "seed:demo-metrics": "tsx scripts/seed-demo-metrics.ts"
+    "seed:demo-metrics": "tsx scripts/seed-demo-metrics.ts",
+    "seed:demo-guard": "tsx scripts/seed-demo-guard.ts"
   },
   "dependencies": {
     "@ads/config": "workspace:*",
