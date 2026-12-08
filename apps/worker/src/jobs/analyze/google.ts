@@ -1,9 +1,10 @@
 // analyze.google: sync -> KPI -> candidates -> AI optimization -> validate -> drafts (-> cards via outbox).
 // Docs: 03 §2, 05 §2, 06 §3-4. Does NOT import @ads/execute (only the execute job may).
 import { and, eq, gte, sql } from 'drizzle-orm';
-import { adAccounts, analysisRuns, aiCalls, candidates as candidatesTable, createProposalDraft, dailyMetrics, describeDraftError, loadOrgSettings, outbox, withOrg, type AppDb } from '@ads/db';
+import { adAccounts, analysisRuns, aiCalls, candidates as candidatesTable, createProposalDraft, describeDraftError, loadOrgSettings, outbox, withOrg, type AppDb } from '@ads/db';
 import type { GoogleAdsClient } from '@ads/clients';
 import { fetchCampaignDaily, fetchKeywordPerf, fetchSearchTermPerf } from '@ads/clients';
+import { upsertCampaignDaily } from '../sync/campaign-daily.js';
 import {
   buildGoogleCandidates, estimateAiCostUsd, kpiOf, runStage, validatePicks,
   googleAnalysisJsonSchema, googleAnalysisZod, GOOGLE_ANALYSIS_SCHEMA_NAME, GOOGLE_ANALYSIS_SYSTEM,
@@ -148,21 +149,7 @@ export async function runAnalyzeGoogle(deps: AnalyzeDeps, args: { orgId: string;
   }
 
   // 2. Store campaign daily metrics (upsert).
-  await withOrg(deps.db, args.orgId, async (tx) => {
-    for (const r of campRows) {
-      await tx
-        .insert(dailyMetrics)
-        .values({
-          orgId: args.orgId, adAccountId: acc.id, platform: 'google', entityExternalId: r.campaignId, entityName: r.campaignName, date: r.date,
-          cost: r.cost.toFixed(2), clicks: r.clicks, impressions: r.impressions, conversions: r.conversions.toFixed(2), conversionsValue: r.conversionsValue.toFixed(2),
-          budgetAmount: r.budgetAmount.toFixed(2), budgetResource: r.budgetResource, budgetShared: r.budgetShared, channelType: r.channelType, status: r.status,
-        })
-        .onConflictDoUpdate({
-          target: [dailyMetrics.orgId, dailyMetrics.adAccountId, dailyMetrics.entityExternalId, dailyMetrics.date],
-          set: { cost: r.cost.toFixed(2), clicks: r.clicks, impressions: r.impressions, conversions: r.conversions.toFixed(2), conversionsValue: r.conversionsValue.toFixed(2), budgetAmount: r.budgetAmount.toFixed(2), status: r.status, syncedAt: sql`now()` },
-        });
-    }
-  });
+  await withOrg(deps.db, args.orgId, (tx) => upsertCampaignDaily(tx, args.orgId, acc.id, campRows));
 
   // 3. KPI per campaign.
   const byCampaign = new Map<string, typeof campRows>();
