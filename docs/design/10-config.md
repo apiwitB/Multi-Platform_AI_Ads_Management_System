@@ -33,7 +33,7 @@
 | `target_roas` | 4 | | |
 | `conversion_diff_max_pct` / `session_ratio_min_pct` | 30 / 70 | | cross-check |
 | `enable_ga4` / `enable_search_console` / `enable_gtm` | true | | |
-| `enable_budget_guard` / `guard_auto_apply` / `guard_fast_pct` | true / false / 50 | | |
+| `enable_budget_guard` / `guard_auto_apply` / `guard_fast_pct` / `guard_cooldown_hours` | true / false / 50 / 24 | | |
 | `meta_result_action_types` / `meta_value_action_types` | [purchase, lead, onsite_conversion.messaging_conversation_started_7d] / [purchase] | | |
 | `meta_target_cpa` / `meta_min_results` / `meta_min_age_days` / `meta_pause_min_spend` / `meta_budget_step_pct` / `meta_max_cards_per_run` / `meta_manager_max_revisions` / `meta_analysis_min_days` | 0 / 10 / 7 / 1000 / 20 / 5 / 1 / 3 | | |
 | `tiktok_result_metric` / `tiktok_value_metric` | conversion / total_complete_payment_rate | | ⚠ value metric ดูเป็น "rate" ต้องตรวจว่าถูกต้อง |

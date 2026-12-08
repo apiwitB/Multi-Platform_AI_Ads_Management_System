@@ -16,7 +16,7 @@
 | `kpi` | `kpi.compute` | child ของ sync | `kpi:<acct>:<date>` | 1 | 4 | KPI ต่อ entity ช่วง D-9..D-3 vs D-16..D-10, cross-check, findings → `kpi_snapshots` (ทุกวัน เพื่อ dashboard) |
 | `analyze` | `analyze.<platform>` | หลัง kpi เมื่อ **cycle due** (`cycle_state` + cycle_days) หรือ `force` | `analyze:<platform>:<acct>:<date>` | 0 | 1 | ดู 05 · บันทึก `cycle_state` หลังอ่านแหล่งครบเท่านั้น |
 | `execute` | `execute.proposal` | webhook approve / auto / reconcile | `exec:<proposal_id>` | **0** | 1 ต่อบัญชี | ดู 02 §4 |
-| `guard` | `guard.google` | ทุกชั่วโมง :05 | `guard:<acct>:<date-hour>` | 1 | 2 | spend เดือนนี้/วันนี้, budgets, คำค้นวันนี้ → `guardDecide` → alert / การ์ดลดงบ (validateOnly) / auto pause (ถ้าเปิด) · `guard_alerts` วันละครั้งต่อ kind |
+| `guard` | `guard.google` | ทุกชั่วโมง :05 | `guard:<acct>:<date-hour>` | 1 | 2 | spend เดือนนี้/วันนี้, budgets, คำค้นวันนี้ → `guardDecide` → alert / การ์ดลดงบ (ไม่ใช้ validateOnly เพราะเป็น mutate; auto pause ยังไม่สร้าง) · `guard_alerts` วันละครั้งต่อ kind |
 | `outbox` | `outbox.drain` | repeat ทุก 5 วิ | (single) | ภายใน: backoff 10s→1h จน 24 ชม. แล้ว `dead` + แจ้ง | 1 | ส่ง card.create/update, message, typing ไป SmartBoss ตามลำดับต่อ proposal |
 | `reconcile` | `reconcile.run` | ตอน worker เริ่ม + ทุก 5 นาที | `reconcile:<5min-slot>` | 0 | 1 | ดู 00 §6.3 |
 | `heartbeat` | `heartbeat.send` | ทุก 5 นาที | | 0 | 1 | `POST /heartbeat` + บันทึกสถานะการเชื่อมต่อ |

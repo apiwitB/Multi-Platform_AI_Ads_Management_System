@@ -68,7 +68,13 @@ const server = createServer(async (req, res) => {
   if (url.pathname === `/v26/customers/${CUSTOMER}/googleAds:searchStream`) {
     const q = String(body.query ?? '');
     let rows: unknown[] = [];
-    if (q.includes('FROM campaign WHERE segments.date')) {
+    if (q.includes('FROM customer WHERE segments.date')) {
+      // Budget Guard: 100 THB spent every day of the month so far, today included.
+      const m = q.match(/BETWEEN '([^']+)' AND '([^']+)'/);
+      rows = m ? daysBetween(m[1]!, m[2]!).map((date) => ({ segments: { date }, metrics: { costMicros: '100000000' } })) : [];
+    } else if (q.includes('FROM campaign WHERE campaign.status')) {
+      rows = [{ campaign: { id: '42', name: 'Search A', campaignBudget: `customers/${CUSTOMER}/campaignBudgets/555` }, campaignBudget: { amountMicros: String(state.budgetMicros), referenceCount: '1' } }];
+    } else if (q.includes('FROM campaign WHERE segments.date')) {
       const m = q.match(/BETWEEN '([^']+)' AND '([^']+)'/);
       rows = m ? campaignRows(m[1]!, m[2]!) : [];
     } else if (q.includes('FROM campaign WHERE campaign.id')) {

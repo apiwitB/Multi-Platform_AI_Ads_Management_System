@@ -11,8 +11,12 @@ export const JOB_ANALYZE_ALL = 'analyze-google-all';
 export const JOB_ANALYZE_ONE = 'analysis.force';
 export const ANALYZE_CRON = '0 6 * * *'; // 06:00 Asia/Bangkok, docs/design/03 §4
 
+export const JOB_GUARD_ALL = 'guard-google-all';
+export const GUARD_CRON = '5 * * * *'; // hourly at :05, docs/design/03
+
 export async function registerSchedules(queue: Queue): Promise<void> {
   await queue.upsertJobScheduler(JOB_HEARTBEAT, { every: HEARTBEAT_EVERY_MS }, { name: JOB_HEARTBEAT, data: {} });
   await queue.upsertJobScheduler(JOB_RECONCILE, { every: RECONCILE_EVERY_MS }, { name: JOB_RECONCILE, data: {} });
   await queue.upsertJobScheduler(JOB_ANALYZE_ALL, { pattern: ANALYZE_CRON, tz: 'Asia/Bangkok' }, { name: JOB_ANALYZE_ALL, data: {} });
+  await queue.upsertJobScheduler(JOB_GUARD_ALL, { pattern: GUARD_CRON, tz: 'Asia/Bangkok' }, { name: JOB_GUARD_ALL, data: {} });
 }
