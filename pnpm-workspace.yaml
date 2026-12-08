@@ -2,3 +2,7 @@ packages:
   - "apps/*"
   - "packages/*"
   - "tools/*"
+allowBuilds:
+  argon2: true
+  esbuild: false
+  msgpackr-extract: false

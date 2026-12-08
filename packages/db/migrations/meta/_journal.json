@@ -36,6 +36,13 @@
       "when": 1796633025232,
       "tag": "0004_m3_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796695719360,
+      "tag": "0005_m3_ai_review_cost",
+      "breakpoints": true
     }
   ]
 }

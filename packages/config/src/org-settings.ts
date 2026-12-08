@@ -31,6 +31,7 @@ export const OrgSettingsSchema = z.object({
   negative_match_type: z.enum(['EXACT', 'PHRASE', 'BROAD']).default('EXACT'),
   max_negatives_per_proposal: z.number().int().min(0).default(10),
   kw_max_pauses_per_campaign: z.number().int().min(0).default(2),
+  google_manager_max_revisions: z.number().int().min(0).max(3).default(1),
 
   cycle_days: z.number().int().min(1).max(30).default(7),
   meta_cycle_days: z.number().int().min(1).max(30).default(7),

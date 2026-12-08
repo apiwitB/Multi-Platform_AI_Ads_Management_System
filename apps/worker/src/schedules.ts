@@ -8,6 +8,7 @@ export const JOB_RECONCILE = 'reconcile';
 export const HEARTBEAT_EVERY_MS = 5 * 60_000;
 export const RECONCILE_EVERY_MS = 5 * 60_000;
 export const JOB_ANALYZE_ALL = 'analyze-google-all';
+export const JOB_ANALYZE_ONE = 'analysis.force';
 export const ANALYZE_CRON = '0 6 * * *'; // 06:00 Asia/Bangkok, docs/design/03 §4
 
 export async function registerSchedules(queue: Queue): Promise<void> {

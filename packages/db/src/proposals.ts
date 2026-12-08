@@ -22,6 +22,7 @@ export interface DraftInput {
   reason: string;
   evidence?: Array<{ label: string; value: string }>;
   confidence?: number | null;
+  managerReview?: Record<string, unknown> | null;
   expiresAt: Date;
   isAuto?: boolean;
 }
@@ -48,6 +49,7 @@ export async function createProposalDraft(db: AppDb, input: DraftInput): Promise
         reason: input.reason,
         evidence: input.evidence ?? [],
         confidence: input.confidence ?? null,
+        managerReview: input.managerReview ?? null,
         expiresAt: input.expiresAt,
         isAuto: input.isAuto ?? false,
         status: 'draft',
@@ -77,6 +79,7 @@ export function buildCardPayload(p: Proposal): Record<string, unknown> {
     reason: p.reason,
     evidence: p.evidence,
     confidence: p.confidence,
+    manager_review: p.managerReview,
     is_auto: p.isAuto,
     expires_at: p.expiresAt.toISOString(),
   };

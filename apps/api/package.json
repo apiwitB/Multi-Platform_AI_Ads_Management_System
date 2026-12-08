@@ -10,7 +10,8 @@
     "lint": "eslint src",
     "test": "vitest run --passWithNoTests",
     "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts"
+    "start": "tsx src/main.ts",
+    "seed:owner": "tsx scripts/seed-owner.ts"
   },
   "dependencies": {
     "@ads/clients": "workspace:*",
@@ -20,6 +21,7 @@
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-fastify": "^11.2.12",
+    "argon2": "^0.45.2",
     "bullmq": "^5.81.6",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",

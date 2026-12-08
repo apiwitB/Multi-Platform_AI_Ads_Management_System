@@ -31,6 +31,7 @@ export const EnvSchema = z
 
     /** M2 is single-tenant: the SmartBoss webhook maps to this org (multi-tenant later, docs/design/07 §3). */
     SMARTBOSS_ORG_ID: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a uuid').optional(),
+    AUTH_ORG_ID: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a uuid').optional(),
 
     GOOGLE_ADS_CLIENT_ID: optStr,
     GOOGLE_ADS_CLIENT_SECRET: optStr,

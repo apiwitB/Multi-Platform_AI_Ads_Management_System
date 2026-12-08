@@ -4,12 +4,19 @@ import { Redis } from 'ioredis';
 import { createDb, type DbHandle } from '@ads/db';
 import { HealthController } from './health/health.controller.js';
 import { WebhooksController } from './webhooks/webhooks.controller.js';
-import { DB_HANDLE, EXECUTE_QUEUE, WEBHOOK_CONFIG, type WebhookConfig } from './tokens.js';
+import { AuthController } from './auth/auth.controller.js';
+import { CsrfGuard, SessionGuard } from './auth/session.js';
+import { AUTH_CONFIG, DB_HANDLE, EXECUTE_QUEUE, REDIS_CLIENT, SYSTEM_QUEUE, WEBHOOK_CONFIG, type AuthConfig, type WebhookConfig } from './tokens.js';
+import { DashboardController } from './modules/dashboard.controller.js';
+import { ProposalsController } from './modules/proposals.controller.js';
+import { RunsController } from './modules/runs.controller.js';
+import { ApiLifecycle } from './lifecycle.js';
 
 export interface AppOptions {
   databaseUrl: string;
   redisUrl: string;
   webhook: WebhookConfig;
+  auth: AuthConfig;
 }
 
 @Module({})
@@ -17,9 +24,13 @@ export class AppModule {
   static forRoot(opts: AppOptions): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, WebhooksController],
+      controllers: [HealthController, WebhooksController, AuthController, DashboardController, ProposalsController, RunsController],
       providers: [
         { provide: DB_HANDLE, useFactory: (): DbHandle => createDb(opts.databaseUrl) },
+        { provide: REDIS_CLIENT, useFactory: (): Redis => new Redis(opts.redisUrl, { maxRetriesPerRequest: null }) },
+        { provide: AUTH_CONFIG, useValue: opts.auth },
+        { provide: SessionGuard, useFactory: (handle: DbHandle) => new SessionGuard(handle, opts.auth.orgId), inject: [DB_HANDLE] },
+        CsrfGuard,
         {
           provide: EXECUTE_QUEUE,
           useFactory: (): Queue => {
@@ -27,7 +38,15 @@ export class AppModule {
             return new Queue('execute', { connection });
           },
         },
+        {
+          provide: SYSTEM_QUEUE,
+          useFactory: (): Queue => {
+            const connection = new Redis(opts.redisUrl, { maxRetriesPerRequest: null });
+            return new Queue('system', { connection });
+          },
+        },
         { provide: WEBHOOK_CONFIG, useValue: opts.webhook },
+        ApiLifecycle,
       ],
     };
   }

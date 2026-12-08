@@ -10,7 +10,7 @@ import { reconcile } from './jobs/reconcile/reconcile.js';
 import { runAnalyzeGoogle } from './jobs/analyze/google.js';
 import { adAccounts, type AppDb } from '@ads/db';
 import { and, eq } from 'drizzle-orm';
-import { JOB_ANALYZE_ALL, JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
+import { JOB_ANALYZE_ALL, JOB_ANALYZE_ONE, JOB_HEARTBEAT, JOB_RECONCILE, QUEUE_EXECUTE, QUEUE_SYSTEM, registerSchedules } from './schedules.js';
 
 async function main(): Promise<void> {
   const env = loadEnv(process.env);
@@ -42,6 +42,7 @@ async function main(): Promise<void> {
     openai: env.OPENAI_API_KEY
       ? { apiKey: env.OPENAI_API_KEY, model: env.AI_MODEL_OPTIMIZATION, ...(env.OPENAI_BASE_URL ? { baseUrl: env.OPENAI_BASE_URL } : {}) }
       : null,
+    aiDailyBudgetUsd: env.AI_DAILY_BUDGET_USD,
   };
 
   const system = new Worker(
@@ -76,6 +77,11 @@ async function main(): Promise<void> {
           }
         }
         return results;
+      }
+      if (job.name === JOB_ANALYZE_ONE) {
+        const data = job.data as { orgId?: string; adAccountId?: string };
+        if (!data.orgId || !data.adAccountId) throw new Error('analysis.force requires orgId and adAccountId');
+        return runAnalyzeGoogle(analyzeDeps, { orgId: data.orgId, adAccountId: data.adAccountId, trigger: 'force' });
       }
       throw new Error(`unknown job ${job.name}`);
     },
