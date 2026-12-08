@@ -16,6 +16,7 @@ async function bootstrap(): Promise<void> {
         orgId: env.SMARTBOSS_ORG_ID,
         maxSkewSec: env.SMARTBOSS_WEBHOOK_MAX_SKEW_SEC,
       },
+      status: { appMode: env.APP_MODE, globalKillSwitch: env.GLOBAL_KILL_SWITCH },
       auth: { orgId: env.AUTH_ORG_ID ?? env.SMARTBOSS_ORG_ID, webOrigin: env.WEB_ORIGIN, secureCookie: env.NODE_ENV === 'production' },
     }),
     new FastifyAdapter({ bodyLimit: 256 * 1024 }),

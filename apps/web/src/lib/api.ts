@@ -57,6 +57,33 @@ export interface Proposal {
   createdAt: string;
   expiresAt: string;
   events?: ProposalEvent[];
+  measurements?: Measurement[];
+}
+
+export interface MeasureKpi {
+  spend: number;
+  conversions: number;
+  roas: number;
+  cpa: number | null;
+  daysWithData: number;
+  from: string;
+  to: string;
+}
+
+export interface Measurement {
+  id: string;
+  dayOffset: number;
+  metric: 'roas' | 'cpa';
+  verdict: 'improved' | 'neutral' | 'worse' | 'insufficient';
+  baseline: MeasureKpi;
+  after: MeasureKpi;
+  delta: { spend: number | null; conversions: number | null; roas: number | null; cpa: number | null; confounded?: boolean };
+  measuredAt: string;
+}
+
+export interface AppStatus {
+  app_mode: 'demo' | 'production';
+  kill_switch: { global: boolean; org: boolean };
 }
 
 export interface ProposalEvent {
@@ -118,5 +145,10 @@ export interface DashboardSummary {
     roas: number;
     ctr: number;
   }>;
-  trend: Array<{ date: string; platform: string; spend: number; conversions: number; value: number }>;
+  trend: Array<{ date: string; platform: string; currency: string; spend: number; conversions: number; value: number }>;
+  campaigns: Array<{ account_id: string; campaign_id: string; campaign_name: string; currency: string; spend: number; conversions: number; value: number; cpa: number | null; roas: number; finding: string | null }>;
+  pacing: Array<{ account_id: string; account_name: string; platform: string; currency: string; last_synced_at: string | null } & (
+    | { status: 'not_set' }
+    | { status: 'ok' | 'over' | 'full'; monthlyBudget: number; monthToDate: number; dailyBudget: number; projected: number }
+  )>;
 }

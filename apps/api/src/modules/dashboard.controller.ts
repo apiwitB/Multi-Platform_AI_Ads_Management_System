@@ -1,6 +1,8 @@
 import { BadRequestException, Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import { and, eq, gte, lte } from 'drizzle-orm';
-import { adAccounts, dailyMetrics, withOrg, type DbHandle } from '@ads/db';
+import { and, desc, eq, gte, lte, max } from 'drizzle-orm';
+import { AccountOverridesSchema } from '@ads/config';
+import { adAccounts, analysisRuns, dailyMetrics, withOrg, type DbHandle } from '@ads/db';
+import { pacingFor, topCampaigns, type CampaignDayRow } from './dashboard-view.js';
 import { Inject } from '@nestjs/common';
 import { DB_HANDLE } from '../tokens.js';
 import { AuthRequest, requireRole, SessionGuard } from '../auth/session.js';
@@ -46,6 +48,48 @@ export class DashboardController {
       trend.set(tk, t);
     }
     const metrics = [...accounts.values()].map((a) => ({ ...a, cpa: a.conversions > 0 ? a.spend / a.conversions : null, roas: a.spend > 0 ? a.value / a.spend : 0, ctr: a.impressions > 0 ? (a.clicks / a.impressions) * 100 : 0 }));
-    return { range: dates, accounts: metrics, trend: [...trend.values()].sort((a, b) => a.date.localeCompare(b.date) || a.platform.localeCompare(b.platform)) };
+    const extra = await this.campaignsAndPacing(user.orgId, dates, platform);
+    return { range: dates, accounts: metrics, trend: [...trend.values()].sort((a, b) => a.date.localeCompare(b.date) || a.platform.localeCompare(b.platform)), ...extra };
+  }
+
+  /** Top campaigns in the range, plus this month's pacing and last sync per account. */
+  private async campaignsAndPacing(orgId: string, dates: { from: string; to: string }, platform?: string) {
+    const now = new Date();
+    const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    const monthStart = `${today.slice(0, 8)}01`;
+    const from = dates.from < monthStart ? dates.from : monthStart;
+    return withOrg(this.handle.db, orgId, async (tx) => {
+      const accountRows = await tx.select().from(adAccounts).where(and(eq(adAccounts.orgId, orgId), ...(platform ? [eq(adAccounts.platform, platform as 'google' | 'meta' | 'tiktok')] : [])));
+      const raw = await tx
+        .select({ accountId: dailyMetrics.adAccountId, campaignId: dailyMetrics.entityExternalId, campaignName: dailyMetrics.entityName, date: dailyMetrics.date, cost: dailyMetrics.cost, conversions: dailyMetrics.conversions, value: dailyMetrics.conversionsValue, budgetAmount: dailyMetrics.budgetAmount, budgetResource: dailyMetrics.budgetResource, budgetShared: dailyMetrics.budgetShared })
+        .from(dailyMetrics)
+        .where(and(eq(dailyMetrics.orgId, orgId), gte(dailyMetrics.date, from), lte(dailyMetrics.date, dates.to > today ? dates.to : today)));
+      const synced = await tx.select({ accountId: dailyMetrics.adAccountId, at: max(dailyMetrics.syncedAt) }).from(dailyMetrics).where(eq(dailyMetrics.orgId, orgId)).groupBy(dailyMetrics.adAccountId);
+      const currency = new Map(accountRows.map((a) => [a.id, a.currency]));
+      const rows: CampaignDayRow[] = raw.filter((r) => currency.has(r.accountId)).map((r) => ({
+        accountId: r.accountId, currency: currency.get(r.accountId)!, campaignId: r.campaignId, campaignName: r.campaignName, date: r.date,
+        cost: Number(r.cost), conversions: Number(r.conversions), value: Number(r.value),
+        budgetAmount: Number(r.budgetAmount ?? 0), budgetResource: r.budgetResource ?? r.campaignId, budgetShared: r.budgetShared ?? false,
+      }));
+
+      // Latest finding per campaign, from each account's latest completed analysis.
+      const findings = new Map<string, string>();
+      for (const a of accountRows) {
+        const [run] = await tx.select({ findings: analysisRuns.findings }).from(analysisRuns)
+          .where(and(eq(analysisRuns.adAccountId, a.id), eq(analysisRuns.status, 'completed'))).orderBy(desc(analysisRuns.startedAt)).limit(1);
+        for (const f of (Array.isArray(run?.findings) ? run.findings : []) as Array<{ campaign_id?: string; finding?: string }>) {
+          if (f.campaign_id && f.finding && !findings.has(f.campaign_id)) findings.set(f.campaign_id, f.finding);
+        }
+      }
+      const syncedAt = new Map(synced.map((s) => [s.accountId, s.at]));
+      return {
+        campaigns: topCampaigns(rows.filter((r) => r.date >= dates.from && r.date <= dates.to), findings),
+        pacing: accountRows.map((a) => ({
+          account_id: a.id, account_name: a.name, platform: a.platform, currency: a.currency,
+          last_synced_at: syncedAt.get(a.id) ?? null,
+          ...pacingFor({ now, monthlyBudget: AccountOverridesSchema.parse(a.overrides ?? {}).monthly_budget, rows: rows.filter((r) => r.accountId === a.id && r.date >= monthStart) }),
+        })),
+      };
+    });
   }
 }

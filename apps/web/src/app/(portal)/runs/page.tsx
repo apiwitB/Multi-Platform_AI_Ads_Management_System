@@ -7,6 +7,7 @@ import { useApi } from '../../../lib/use-api';
 import { formatDate, formatMoney } from '../../../lib/format';
 import type { AnalysisRun, PageResult } from '../../../lib/api';
 import { EmptyState, ErrorState, LoadingState, PageHeading, PaginationControls, StatusBadge } from '../../../components/ui';
+import { ForceRunButton } from '../../../components/force-run';
 
 function RunsContent() {
   const router = useRouter();
@@ -49,7 +50,7 @@ function RunsContent() {
   }
 
   return <>
-    <PageHeading eyebrow="Analysis activity" title="ประวัติการรัน" description="ติดตามผล sync และ analysis รวมถึงสาเหตุที่ข้ามหรือล้มเหลว" />
+    <PageHeading eyebrow="Analysis activity" title="ประวัติการรัน" description="ติดตามผล sync และ analysis รวมถึงสาเหตุที่ข้ามหรือล้มเหลว" action={<ForceRunButton onQueued={reload} />} />
     <form onSubmit={applyFilters} className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#e4eae5] bg-white p-4"><label className="grid min-w-48 gap-1.5 text-xs font-semibold text-slate-500">แพลตฟอร์ม<select value={platform} onChange={(event) => setPlatform(event.target.value)} className="rounded-lg border border-[#dbe4dc] bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-emerald-700"><option value="">ทุกแพลตฟอร์ม</option><option value="google">Google</option><option value="meta">Meta</option><option value="tiktok">TikTok</option></select></label><button type="submit" className="rounded-lg bg-[#18342e] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#244a3e]">ใช้ตัวกรอง</button><button type="button" onClick={() => { setPlatform(''); setCursors(['']); setPageIndex(0); router.replace(pathname); }} className="rounded-lg border border-[#dbe4dc] px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-[#f4f8f3]">ล้าง</button></form>
     {loading && <LoadingState label="กำลังโหลดประวัติการรัน…" />}{error && <ErrorState message={error} onRetry={reload} />}
     {data && !loading && !data.items.length && <EmptyState title="ยังไม่มีประวัติการรัน" description="เมื่อ worker เริ่มวิเคราะห์บัญชี รายการและผลแต่ละ run จะแสดงที่นี่" />}
