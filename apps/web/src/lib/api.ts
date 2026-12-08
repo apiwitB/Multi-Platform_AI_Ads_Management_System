@@ -91,6 +91,17 @@ export interface AnalysisRun {
   ai_calls?: Array<Record<string, unknown>>;
 }
 
+export interface AdAccount {
+  id: string;
+  platform: string;
+  externalId: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  isTest: boolean;
+  enabled: boolean;
+  createdAt: string;
+}
 export interface DashboardSummary {
   range: { from: string; to: string };
   accounts: Array<{

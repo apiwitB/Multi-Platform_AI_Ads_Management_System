@@ -1,6 +1,7 @@
-// Local stand-in for Google Ads (REST + OAuth), and OpenAI Responses. Dev and tests only.
+// Local Google Ads (REST + OAuth) stand-in; the OpenAI stand-in covers the four Google AI stages (analysis, optimization, manager review, summary). Dev and tests only.
 // Stateful for budgets and keyword status, so an applied change reads back as applied.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { answerFor } from './ai.js';
 
 const PORT = Number(process.env.MOCK_PLATFORMS_PORT ?? 4020);
 const CUSTOMER = '1234567890';
@@ -41,20 +42,6 @@ const keywordRows = (): unknown[] => [
 const searchTermRows = (): unknown[] => [
   { campaign: { id: '42' }, searchTermView: { searchTerm: 'ฟรี', status: 'NONE' }, metrics: { clicks: '40', costMicros: '1500000000', conversions: 0 } },
 ];
-
-// ---- OpenAI stand-in: picks from the candidates it is given ---------------------
-function pickFromInput(input: string): unknown {
-  let candidates: Array<{ candidate_id: string; kind: string }> = [];
-  try {
-    candidates = (JSON.parse(input) as { candidates: typeof candidates }).candidates;
-  } catch {
-    /* not our payload */
-  }
-  const picks = candidates
-    .filter((c) => ['budget-42-up', 'pause-7~99', 'neg-42-1'].includes(c.candidate_id))
-    .map((c) => ({ candidate_id: c.candidate_id, reason: `เหตุผลทดสอบสำหรับ ${c.candidate_id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 82 }));
-  return { proposals: picks };
-}
 
 // ---- HTTP ------------------------------------------------------------------
 const send = (res: ServerResponse, status: number, body: unknown) => {
@@ -110,7 +97,10 @@ const server = createServer(async (req, res) => {
 
   if (url.pathname === '/v1/responses') {
     const payload = body as { input?: string };
-    const text = JSON.stringify(pickFromInput(String(payload.input ?? '')));
+    const name = (body.text as { format?: { name?: string } } | undefined)?.format?.name ?? '';
+    const result = answerFor(name, String(payload.input ?? ''));
+    if (result === null) return send(res, 400, { error: 'unknown_schema', name });
+    const text = JSON.stringify(result);
     return send(res, 200, { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage: { input_tokens: 100, output_tokens: 40 } });
   }
 

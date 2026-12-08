@@ -14,6 +14,7 @@ To populate the dashboard without a live ad account, run `pnpm.cmd --filter @ads
 ## Current pages
 
 - `/`: dashboard summary and a clear empty state before metrics exist.
+- `/accounts`: org-scoped account list with platform, enabled, and test/live filters.
 - `/proposals` and `/proposals/[id]`: proposal list, status filter, evidence and event history.
 - `/runs` and `/runs/[id]`: run history, stage usage, findings, candidates and errors.
 - `/login`: owner and team sign-in.

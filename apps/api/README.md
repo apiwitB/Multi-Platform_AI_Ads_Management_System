@@ -7,7 +7,7 @@
 
 **M3 API routes**
 - `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` (Argon2id password hashes, hashed opaque sessions, 8-hour idle / 7-day absolute expiry, Redis login rate limit, origin and CSRF checks).
-- `GET /api/v1/dashboard/summary`, `/api/v1/proposals`, `/api/v1/proposals/:id`, `/api/v1/runs`, `/api/v1/runs/:id` (organization scoped; cursor pages are limited to 100 rows).
+- `GET /api/v1/dashboard/summary`, `/api/v1/accounts`, `/api/v1/proposals`, `/api/v1/proposals/:id`, `/api/v1/runs`, `/api/v1/runs/:id` (organization scoped; cursor pages are limited to 100 rows).
 - `POST /api/v1/runs/force` queues a Google analysis and requires operator or higher role.
 - Set `AUTH_ORG_ID` to the tenant for login; if omitted, `SMARTBOSS_ORG_ID` is used. `pnpm --filter @ads/api seed:owner` creates the first owner only when the tenant has no users. Set `SEED_OWNER_ORG_ID`, `SEED_OWNER_EMAIL`, `SEED_OWNER_NAME`, and `SEED_OWNER_PASSWORD` in root `.env` for the one-time seed, then remove the password value.
 

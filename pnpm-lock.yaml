@@ -366,7 +366,11 @@ importers:
 
   packages/shared: {}
 
-  tools/mock-platforms: {}
+  tools/mock-platforms:
+    devDependencies:
+      '@ads/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
 
   tools/mock-smartboss: {}
 

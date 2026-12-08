@@ -9,6 +9,7 @@ const navItems = [
   { href: '/', label: 'ภาพรวม', mark: '01' },
   { href: '/proposals', label: 'คำขอปรับ', mark: '02' },
   { href: '/runs', label: 'ประวัติการรัน', mark: '03' },
+  { href: '/accounts', label: 'บัญชี', mark: '04' },
 ];
 
 export function PortalShell({ children }: { children: React.ReactNode }) {
@@ -45,7 +46,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     <aside className="bg-[#18342e] px-5 py-5 text-white lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-[250px] lg:flex-col lg:px-6 lg:py-7">
       <Link href="/" className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-[#c8f169] text-sm font-black text-[#18342e]">AM</span><span><span className="block text-sm font-bold tracking-wide">ADS MANAGER</span><span className="mt-0.5 block text-[11px] text-emerald-100/60">workspace console</span></span></Link>
       <div className="mt-8 inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#d9f5a4]"><span className="size-1.5 rounded-full bg-[#c8f169]" />{process.env.NEXT_PUBLIC_APP_MODE === 'demo' ? 'DEMO MODE' : 'WORKSPACE'}</div>
-      <nav className="mt-8 grid grid-cols-3 gap-2 lg:grid-cols-1">{navItems.map((item) => {
+      <nav className="mt-8 grid grid-cols-2 gap-2 lg:grid-cols-1">{navItems.map((item) => {
         const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
         return <Link key={item.href} href={item.href} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${active ? 'bg-white text-[#18342e] font-bold' : 'text-emerald-50/75 hover:bg-white/10 hover:text-white'}`}><span className={`text-[10px] font-bold ${active ? 'text-emerald-700' : 'text-emerald-100/40'}`}>{item.mark}</span><span>{item.label}</span></Link>;
       })}</nav>

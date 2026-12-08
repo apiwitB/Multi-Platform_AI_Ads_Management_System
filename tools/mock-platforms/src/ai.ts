@@ -1,0 +1,66 @@
+// ---- OpenAI stand-in: picks from the candidates it is given ---------------------
+export function pickFromInput(input: string): unknown {
+  let candidates: Array<{ candidate_id: string; kind: string }> = [];
+  try {
+    candidates = (JSON.parse(input) as { candidates: typeof candidates }).candidates;
+  } catch {
+    /* not our payload */
+  }
+  const picks = candidates
+    .filter((c) => ['budget-42-up', 'pause-7~99', 'neg-42-1'].includes(c.candidate_id))
+    .map((c) => ({ candidate_id: c.candidate_id, reason: `เหตุผลทดสอบสำหรับ ${c.candidate_id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 82 }));
+  return { proposals: picks };
+}
+
+export function answerFor(schemaName: string, input: string): unknown | null {
+  let parsed: { proposals?: unknown } = {};
+  try {
+    const value = JSON.parse(input) as unknown;
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      parsed = value as { proposals?: unknown };
+    }
+  } catch {
+    parsed = {};
+  }
+
+  switch (schemaName) {
+    case 'google_analysis':
+      return {
+        summary: '\u0e2a\u0e23\u0e38\u0e1b\u0e17\u0e14\u0e2a\u0e2d\u0e1a',
+        findings: [{ campaign_id: '42', finding: '\u0e17\u0e14\u0e2a\u0e2d\u0e1a', evidence: ['ROAS 6'] }],
+      };
+    case 'google_optimization':
+      return pickFromInput(input);
+    case 'google_manager_review': {
+      if (!Array.isArray(parsed.proposals)) return { reviews: [] };
+      const reviews: Array<{
+        candidate_id: string;
+        verdict: 'approve';
+        confidence: 80;
+        why: string;
+        revision_notes: '';
+      }> = [];
+      for (const item of parsed.proposals) {
+        if (item === null || typeof item !== 'object') continue;
+        const proposal = item as {
+          candidate_id?: unknown;
+          candidate?: { candidate_id?: unknown } | null;
+        };
+        const id = proposal.candidate_id ?? proposal.candidate?.candidate_id;
+        if (typeof id !== 'string' || id.length === 0) continue;
+        reviews.push({
+          candidate_id: id,
+          verdict: 'approve',
+          confidence: 80,
+          why: '\u0e17\u0e14\u0e2a\u0e2d\u0e1a',
+          revision_notes: '',
+        });
+      }
+      return { reviews };
+    }
+    case 'google_run_summary':
+      return { summary: '\u0e2a\u0e23\u0e38\u0e1b\u0e1c\u0e25\u0e01\u0e32\u0e23\u0e27\u0e34\u0e40\u0e04\u0e23\u0e32\u0e30\u0e2b\u0e4c\u0e17\u0e14\u0e2a\u0e2d\u0e1a' };
+    default:
+      return null;
+  }
+}
