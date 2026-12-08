@@ -376,6 +376,24 @@ export const guardAlerts = pgTable(
   (t) => [uniqueIndex('guard_alerts_uq').on(t.adAccountId, t.date, t.kind)],
 );
 
+/** Day 7/14 result of an applied proposal (docs/design/01). One row per proposal and day. */
+export const measurements = pgTable(
+  'measurements',
+  {
+    id,
+    orgId: orgId(),
+    proposalId: uuid('proposal_id').notNull().references(() => proposals.id),
+    dayOffset: integer('day_offset').notNull(), // 7 | 14
+    metric: text('metric').notNull(), // roas | cpa
+    baseline: jsonb('baseline').notNull(),
+    after: jsonb('after').notNull(),
+    delta: jsonb('delta').notNull(),
+    verdict: text('verdict').notNull(), // improved | neutral | worse | insufficient
+    measuredAt: timestamp('measured_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('measurements_uq').on(t.proposalId, t.dayOffset)],
+);
+
 export const schema = {
   orgs,
   users,
@@ -394,6 +412,7 @@ export const schema = {
   candidates,
   aiCalls,
   guardAlerts,
+  measurements,
 };
 
 export type Proposal = typeof proposals.$inferSelect;

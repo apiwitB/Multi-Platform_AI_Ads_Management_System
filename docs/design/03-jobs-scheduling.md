@@ -20,7 +20,7 @@
 | `outbox` | `outbox.drain` | repeat ทุก 5 วิ | (single) | ภายใน: backoff 10s→1h จน 24 ชม. แล้ว `dead` + แจ้ง | 1 | ส่ง card.create/update, message, typing ไป SmartBoss ตามลำดับต่อ proposal |
 | `reconcile` | `reconcile.run` | ตอน worker เริ่ม + ทุก 5 นาที | `reconcile:<5min-slot>` | 0 | 1 | ดู 00 §6.3 |
 | `heartbeat` | `heartbeat.send` | ทุก 5 นาที | | 0 | 1 | `POST /heartbeat` + บันทึกสถานะการเชื่อมต่อ |
-| `measure` | `measure.run` | 07:00 | `measure:<date>` | 2 | 1 | proposal `applied` ที่ครบ 7/14 วัน → อ่าน metrics จาก DB (sync แล้ว) → `measurements` + สรุปในแชท |
+| `measure` | `measure.run` | 07:00 | `measure:<date>` | 2 | 1 | proposal `applied` ที่ครบ 7/14 วัน → ดึงตัวเลขแคมเปญรายวันจาก Google เอง (การวิเคราะห์ sync แค่ทุกรอบ) → `daily_metrics` → `measurements` + สรุปในแชท |
 | `chat` | `chat.reply` | webhook `bot.message` | `chat:<message_id>` | 1 | 2 | typing → Chat AI (tools อ่าน DB) → ตอบ / สร้าง proposal (ผ่าน validate เดียวกับ AI pipeline) |
 | `maintenance` | `cleanup` | 03:00 | | 1 | 1 | retention ตาม 01 §9, หมดอายุ sessions |
 
