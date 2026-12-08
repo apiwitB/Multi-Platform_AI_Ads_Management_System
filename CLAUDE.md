@@ -5,7 +5,7 @@ Start reading at `docs/design/00-architecture.md`. The original handover is `doc
 
 ## Status
 M0: repo structure and design docs only. **No business logic yet, and dependencies are not installed.** See `docs/design/14-roadmap-open-questions.md`.
-⚠️ Dropping n8n is not yet approved by Phi Phim. Check before investing a lot of effort.
+This project is completely separate from n8n, so no n8n approval is needed (confirmed 8 Dec 2569). `legacy/` is reference only.
 
 ## Structure
 ```

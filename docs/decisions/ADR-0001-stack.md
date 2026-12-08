@@ -1,6 +1,6 @@
 # ADR-0001: Stack: a pnpm/turbo monorepo with Next.js, NestJS (Fastify), BullMQ, Drizzle and Postgres
 
-**Status:** Accepted, 7 Dec 2569 (the decision to drop n8n is still waiting on Phi Phim's approval)
+**Status:** Accepted, 7 Dec 2569. Updated 8 Dec 2569: the project is completely separate from n8n, so no further approval is needed.
 
 ## Context
 The n8n workflow (v6, 208 nodes) was hard to test and review, had 3 nodes per AI call, and kept state in static data. The team has 2 people who already maintain SmartBoss.
