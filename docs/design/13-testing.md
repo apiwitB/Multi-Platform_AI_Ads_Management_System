@@ -28,7 +28,7 @@
 - Audit append-only: UPDATE ถูกปฏิเสธ
 
 ## 3. Contract
-- Platform clients: replay fixture จริงที่บันทึกจาก test account / sandbox (`__fixtures__`) — ตรวจ parse + normalize
+- Platform clients: replay fixture จริงที่บันทึกจาก test account (`__fixtures__`) — ตรวจ parse + normalize
 - SmartBoss: test ต่อ `tools/mock-smartboss` ตามสัญญา 07; เมื่อสัญญาจริงตกลงแล้ว ทำ OpenAPI → ตรวจ schema request/response
 
 ## 4. Scenarios (port จาก `legacy/tests/results/raw/`)

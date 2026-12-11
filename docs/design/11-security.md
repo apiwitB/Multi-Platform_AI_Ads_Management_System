@@ -11,7 +11,7 @@
 | 6 | ห้ามแต่งตัวเลข | evidence สร้างจากโค้ด |
 | 7 | log ทุก action | `audit_log`, `platform_calls`, `proposal_events`, `ai_calls` |
 | 8 | secrets ไม่อยู่ในโค้ด/git | `.gitignore`, `.env.example` เท่านั้น, gitleaks ใน CI/pre-commit |
-| 9 | demo ใช้ test account/sandbox | `APP_MODE=demo` + `is_test` + blocklist customer `896-928-8097` + TikTok sandbox URL |
+| 9 | demo ใช้ test account เท่านั้น | `APP_MODE=demo` + `is_test` + blocklist customer `896-928-8097` + TikTok allowlist `TIKTOK_TEST_ADVERTISER_IDS` (Sandbox เลิกใช้ 1 ธ.ค. 2569; บัญชีทดสอบเป็น prepaid ยอด 0) |
 | 10 | Kill switch | env global + org + account; ตรวจก่อนและหลัง claim; ไม่ cache |
 
 ## 2. Secrets

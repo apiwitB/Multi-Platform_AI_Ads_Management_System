@@ -34,7 +34,7 @@ interface PlatformWriter {
 | ผลลัพธ์ | conversions / conversions_value | `actions` ที่ type ∈ `meta_result_action_types` / `action_values` ∈ `meta_value_action_types` | metric `tiktok_result_metric` / `tiktok_value_metric` | `results` / `result_value` (Google: = conversions/conv_value) |
 | สถานะเปิด | ENABLED | ACTIVE | operation_status=ENABLE (+secondary_status delivering) | normalized `status` + raw |
 | learning | — | learning_stage_info.status | ไม่มี field → proxy (อายุ, modify_time, ผลลัพธ์ < 50) | `learning_state` + `learning_info` |
-| เวลาเปลี่ยนล่าสุด | change_event / change_status | learning_stage_info.last_sig_edited_ts | modify_time (สันนิษฐาน UTC — ต้องยืนยัน) | `platform_changes` |
+| เวลาเปลี่ยนล่าสุด | change_event / change_status | learning_stage_info.last_sig_edited_ts | modify_time (UTC+0 ตามเอกสาร Smart+ `adgroup/get/`) | `platform_changes` |
 
 แปลงเงินทำที่ adapter เท่านั้น (`Money.fromMicros`, `Money.fromMinor(offset)`, `Money.toMicros`) — engine/AI เห็นแต่หน่วยหลัก
 
@@ -59,10 +59,43 @@ interface PlatformWriter {
 - เรื่องต้องยืนยัน: field expansion `campaign{adsets{status}}` ใน read ได้จริงไหม, offset = 100 สำหรับ THB
 
 ## 6. TikTok
-- Base `https://business-api.tiktok.com/open_api/v1.3` (demo: `https://sandbox-ads.tiktok.com/open_api/v1.3`) · header `Access-Token`
+- Base `https://business-api.tiktok.com/open_api/v1.3` · header `Access-Token`
+- **Sandbox เลิกใช้แล้ว (1 ธ.ค. 2569 ตามหน้า Sandbox accounts ของ TikTok)** — demo ใช้ ad account ทดสอบบน production ที่แยกจากบัญชีลูกค้า จ่ายแบบ prepaid ยอด 0 (ยิงโฆษณาไม่ได้แม้มีคำสั่งเปิด) · ได้ token ผ่าน OAuth ของ app (`TIKTOK_APP_ID`/`TIKTOK_APP_SECRET` แลก `auth_code` เป็น long-term token) · ใน `APP_MODE=demo` adapter ต้องปฏิเสธ `advertiser_id` ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ทั้งอ่านและเขียน
 - Sync: `campaign/get/`, `adgroup/get/`, `report/integrated/get/` (BASIC, AUCTION_ADGROUP, stat_time_day)
 - ทุก response: `code===0` เท่านั้นที่สำเร็จ
-- เรื่องต้องยืนยันใน Sandbox: `adgroup/update/` ส่งแค่ budget แล้ว field อื่นไม่ถูกล้าง, `modify_time` เป็น UTC
+- เรื่องต้องยืนยันในบัญชีทดสอบ: `adgroup/update/` ส่งแค่ budget แล้ว field อื่นไม่ถูกล้าง (เอกสาร Smart+ บอกว่าเป็น incremental update แต่ยังไม่ได้ลองกับ endpoint เดิม)
+
+### 6.1 Upgraded Smart+ (อ่านเอกสาร 11 ธ.ค. 2569)
+ที่มา: https://business-api.tiktok.com/portal/docs/upgraded-smart+-upgraded-smart+/v1.3 (อ่านครบทุกหน้าย่อย ยังไม่ได้ยิงจริง)
+
+**ทำไมต้องรองรับ:** ตั้งแต่ **1 ม.ค. 2570 (2027)** `/campaign/create/`, `/campaign/copy/task/create/`, `/adgroup/create/`, `/ad/create/`, `/ad/aco/create/` จะสร้าง/คัดลอกแคมเปญ manual แบบเดิม (ที่ไม่ใช่ Search) ไม่ได้อีกสำหรับเป้าหมาย Sales, App Promotion, Lead Generation แคมเปญใหม่จะเป็น Upgraded Smart+ เกือบหมด กฎ legacy ที่ "ห้ามแตะ Smart+" (`legacy/n8n/code/tiktok-build-candidates.js`) จะทำให้ระบบแทบไม่มีอะไรให้ดูแล → **ต้องเปลี่ยนเป็นรองรับ Upgraded Smart+** (การเปลี่ยนนี้ต่างจาก legacy โดยตั้งใจ)
+
+Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` · header `Access-Token` · ต้องมี `advertiser_id` ทุกครั้ง
+
+| กลุ่ม | Endpoint | เราใช้ไหม |
+|---|---|---|
+| Campaign | `GET campaign/get/` | อ่าน (sync) |
+| | `POST campaign/create/`, `campaign/copy/task/create/` + `GET .../check/` (copy เป็น allowlist) | ไม่ใช้ (ไม่สร้าง) |
+| | `POST campaign/update/` (incremental) | เขียน: งบแคมเปญ (CBO) |
+| | `POST campaign/status/update/` `{campaign_ids (1–20), operation_status: ENABLE/DISABLE/DELETE}` | ไม่ใช้ระดับแคมเปญ |
+| | `GET campaign/quota/get/` | อ่าน: โควตาแคมเปญที่เปิดได้ (เปิดแคมเปญที่หยุดไว้คืนไม่ได้ถ้าโควตาเต็ม) |
+| Ad group | `GET adgroup/get/` (filtering: `campaign_ids`, `adgroup_ids` ≤100, `effective_statuses`) | อ่าน (sync) |
+| | `POST adgroup/create/` (≤30 ต่อแคมเปญ) | ไม่ใช้ |
+| | `POST adgroup/update/` (incremental) | ไม่ใช้สำหรับงบ |
+| | `POST adgroup/status/update/` `{adgroup_ids, operation_status}` | เขียน: หยุด ad group (`DISABLE` เท่านั้น) |
+| | `POST adgroup/budget/update/` `{budget: [{adgroup_id, budget}] ≤20}` มีผลทันที | **เขียน: งบ ad group** (`scheduled_budget` เป็น allowlist ไม่ใช้) |
+| Ad | `GET ad/get/` (คืนเฉพาะ creative ที่เลือกเอง), `GET ad/creative/get/` (รวมที่ TikTok เพิ่มเอง) | อ่าน (ถ้าต้องใช้ระดับ ad) |
+| | `ad/create/`, `ad/update/`, `ad/status/update/`, `ad/material_status/update/`, `creative/auto_select/get/`, `ad/preview/` | ไม่ใช้ |
+| Ad review | `GET ad/review_info/` (`ALL_AVAILABLE` / `PART_AVAILABLE` / `UNAVAILABLE` + `reject_info`), `GET material/review_info/` | อ่าน: ใช้เป็นเหตุผล "ห้ามแตะ" / แจ้งเตือน |
+| | `POST ad/appeal/` | ไม่ใช้ |
+| Report | `GET material_report/overview/` (ไม่แบ่งเวลา, มี `query_lifetime`), `GET material_report/breakdown/` (แบ่ง hour/day/week/month) | ระดับ creative เท่านั้น — KPI ระดับ ad group ยังต้องใช้ `report/integrated/get/` (**ต้องยืนยันว่าครอบคลุม Smart+**) |
+
+**ผลต่อกฎและ policy**
+- `policy.assertAllowed` (TikTok) whitelist path: `smart_plus/adgroup/budget/update/`, `smart_plus/campaign/update/` (เฉพาะ `budget`), `smart_plus/adgroup/status/update/` (เฉพาะ `operation_status=DISABLE`) · **ห้าม `DELETE` ทุกระดับ** (กฎเหล็กข้อ 4)
+- `budget_mode`: `BUDGET_MODE_DAY` (ปรับได้), `BUDGET_MODE_TOTAL` (ไม่ปรับ), `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` = ค่าเฉลี่ยรายสัปดาห์ **วันเดียวใช้ได้ถึง 125%** ของงบ (Budget Guard ต้องใช้เพดานนี้ ไม่ใช่ 100%) — ยังไม่ตัดสินว่าจะปรับโหมดนี้ไหม
+- `budget_auto_adjust_strategy`: `AUTO_BUDGET_INCREASE` (เพิ่มเอง +20% ได้ถึง 10 ครั้ง/วัน, allowlist) และ `SCALE_BUDGET` (เพิ่มเองเมื่อ CPA อยู่ในเป้า) → ค่า `budget` เป็นแค่งบตั้งต้น งบจริงคือ `current_budget` · **ถ้าไม่ใช่ `UNSET` ให้จัดเป็น "ห้ามแตะ"** เพราะ before/after เทียบไม่ได้และแพลตฟอร์มปรับเองอยู่แล้ว
+- Learning: ยังไม่มี field สถานะ (มีแค่ `skip_learning_phase` ซึ่งเป็นค่าตั้ง) → ใช้ proxy เดิมต่อ · `secondary_status` ดูค่าที่หน้า Enumeration (ยังไม่ได้อ่าน)
+- `create_time` / `modify_time` รูปแบบ `YYYY-MM-DD HH:MM:SS` **UTC+0** · วันที่ใน report ใช้ timezone ของบัญชี
 
 ## 7. SmartBoss client
 ดู 07 · อยู่ใน `packages/clients/smartboss` (ไม่ใช่ writer โฆษณา)
@@ -71,4 +104,4 @@ interface PlatformWriter {
 - HTTP: `undici` + timeout (read 30s, mutate 20s), limiter ต่อ host/บัญชี (bottleneck หรือ BullMQ limiter)
 - ทุก call ผ่าน `recordCall()` → `platform_calls` (redact `Authorization`, `Access-Token`, `access_token=` ใน URL)
 - Errors → `PlatformError { code: ErrorCode, platform, status, detail, retriable }`
-- Fixtures: บันทึก response จริงจาก test account/sandbox เป็น JSON ใน `packages/clients/__fixtures__` สำหรับ contract test
+- Fixtures: บันทึก response จริงจาก test account เป็น JSON ใน `packages/clients/__fixtures__` สำหรับ contract test
