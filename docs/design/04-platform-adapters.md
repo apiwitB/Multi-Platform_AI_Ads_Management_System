@@ -97,6 +97,12 @@ Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` · heade
 - Learning: ยังไม่มี field สถานะ (มีแค่ `skip_learning_phase` ซึ่งเป็นค่าตั้ง) → ใช้ proxy เดิมต่อ · `secondary_status` ดูค่าที่หน้า Enumeration (ยังไม่ได้อ่าน)
 - `create_time` / `modify_time` รูปแบบ `YYYY-MM-DD HH:MM:SS` **UTC+0** · วันที่ใน report ใช้ timezone ของบัญชี
 
+**สถานะ (11 ธ.ค. 2569): ฝั่งอ่าน + วิเคราะห์สร้างแล้ว ทดสอบบน mock เท่านั้น** — spec `docs/superpowers/specs/2026-12-11-tiktok-analyze-design.md`, plan `docs/superpowers/plans/2026-12-11-tiktok-analyze.md`
+- `createTikTokClient` (`packages/clients/src/tiktok.ts`) อ่านอย่างเดียว ทั้ง endpoint เดิมและ `smart_plus/` · ใน demo ปฏิเสธ advertiser ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ก่อนยิง request
+- `analyze.tiktok` (`apps/worker/src/jobs/analyze/tiktok.ts`) ใช้ pipeline ร่วมกับ Google · worker เลือก adapter ตาม platform ของบัญชี และข้ามแพลตฟอร์มที่ `enable_<platform>` ใน org settings เป็น false
+- Report ดึง **30 วัน (D-30..D-1)** ไม่ใช่ช่วง sync 16 วันของ Google เพราะเช็ก learning นับผล 30 วัน (เหมือน legacy "TikTok Fetch Report 30 Days")
+- **ยังไม่สร้าง proposal**: ฝั่งเขียน TikTok ปิดอยู่ run จึงจบที่ `completed` + `skip_reason = proposals_disabled` เก็บ picks ของ AI และส่งข้อความสรุป 1 ข้อความ ไม่มีการ์ด
+
 ## 7. SmartBoss client
 ดู 07 · อยู่ใน `packages/clients/smartboss` (ไม่ใช่ writer โฆษณา)
 

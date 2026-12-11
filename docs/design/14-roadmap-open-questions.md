@@ -8,7 +8,7 @@
 | **M2** | Execute Google + webhook HMAC + claim + reconcile + kill switch + audit + outbox การ์ด | สร้าง proposal มือ (seed) → การ์ด → อนุมัติ → test account เปลี่ยนจริง | Google test account + OAuth |
 | **M3** | sync-google → kpi → analyze-google (rules + AI 4 stage) → การ์ด · Dashboard + Proposals + Runs | DoD ข้อ 1–4 | OpenAI key + ยืนยันโมเดล, GA4/GSC/GTM SA |
 | **M4** | budget-guard, chat (DoD ข้อ 5), measure 7/14 | | |
-| **M5** | Meta (sync/analyze/execute) → TikTok (บัญชีทดสอบ prepaid ยอด 0) | | token Meta/TikTok |
+| **M5** | Meta (sync/analyze/execute) → TikTok (บัญชีทดสอบ prepaid ยอด 0) | TikTok sync + analyze (ไม่สร้าง proposal) ผ่านบน mock 11 ธ.ค. 2569 (04 §6.1) · execute TikTok ยังไม่ทำ | token Meta/TikTok |
 | **M6** | Audit, AI cost, Settings UI ครบ, ผู้ใช้, deploy จริง + backup + runbooks | | ตัดสินที่รัน |
 
 ทุก milestone: test ตาม 13 + อัปเดต design ถ้าเปลี่ยน
@@ -37,7 +37,7 @@
 ### เทคนิคที่ต้องทดสอบ
 - [x] TikTok `modify_time` เป็น UTC — ใช่ (UTC+0 ตามเอกสาร Smart+, 04 §6.1)
 - [ ] TikTok `adgroup/update/` ส่งแค่ budget แล้ว field อื่นไม่ถูกล้าง (Smart+ ใช้ `smart_plus/adgroup/budget/update/` แทน จึงสำคัญน้อยลง)
-- [ ] TikTok `report/integrated/get/` ให้ข้อมูลรายวันระดับ ad group ของแคมเปญ Upgraded Smart+ ได้ไหม (report ของ Smart+ มีแค่ระดับ creative)
+- [ ] TikTok `report/integrated/get/` ให้ข้อมูลรายวันระดับ ad group ของแคมเปญ Upgraded Smart+ ได้ไหม (report ของ Smart+ มีแค่ระดับ creative) — โค้ดสมมติว่าได้ (ผ่านบน mock เท่านั้น) ต้องยืนยันกับบัญชีจริง
 - [ ] TikTok ค่า `secondary_status` ของ ad group (หน้า Enumeration) และมีสัญญาณ learning ไหม
 - [ ] ตัดสิน: ปรับงบแคมเปญที่เป็น `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` ได้ไหม (ใช้ได้ถึง 125%/วัน)
 - [ ] TikTok `tiktok_value_metric=total_complete_payment_rate` เป็นมูลค่าหรืออัตรา

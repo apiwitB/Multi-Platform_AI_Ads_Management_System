@@ -1,13 +1,14 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis as IORedis } from 'ioredis';
-import { loadEnv, loadEnvFile } from '@ads/config';
-import { SmartBossClient, GoogleAdsClient } from '@ads/clients';
-import { createDb } from '@ads/db';
+import { isLocalBaseUrl, loadEnv, loadEnvFile, PLATFORM_ENABLE_KEY } from '@ads/config';
+import { SmartBossClient, GoogleAdsClient, createTikTokClient } from '@ads/clients';
+import { createDb, loadOrgSettings } from '@ads/db';
 import { runHeartbeat } from './jobs/heartbeat/heartbeat.js';
 import { runExecute, type ExecuteJob } from './jobs/execute/run.js';
 import { drainOutbox } from './jobs/outbox/drain.js';
 import { reconcile } from './jobs/reconcile/reconcile.js';
-import { runAnalyzeGoogle } from './jobs/analyze/google.js';
+import { runAnalyzeGoogle, type AnalyzeDeps, type AnalyzeOutcome } from './jobs/analyze/google.js';
+import { runAnalyzeTikTok } from './jobs/analyze/tiktok.js';
 import { runGuardGoogle } from './jobs/guard/google.js';
 import { runMeasureGoogle } from './jobs/measure/google.js';
 import { adAccounts, type AppDb } from '@ads/db';
@@ -37,15 +38,39 @@ async function main(): Promise<void> {
         })
       : null;
 
+  // Read-only TikTok client. In demo every advertiser must be in TIKTOK_TEST_ADVERTISER_IDS (iron rule #9).
+  const tiktok = env.TIKTOK_ACCESS_TOKEN
+    ? createTikTokClient({
+        baseUrl: env.TIKTOK_API_BASE,
+        version: env.TIKTOK_API_VERSION,
+        accessToken: env.TIKTOK_ACCESS_TOKEN,
+        allowAdvertiser: env.APP_MODE === 'demo' ? (id) => env.TIKTOK_TEST_ADVERTISER_IDS.includes(id) : () => true,
+      })
+    : null;
+
   const execQueue = new Queue(QUEUE_EXECUTE, { connection });
 
-  const analyzeDeps = {
+  const analyzeDeps: AnalyzeDeps = {
     db: db as AppDb,
     google,
+    tiktok,
     openai: env.OPENAI_API_KEY
-      ? { apiKey: env.OPENAI_API_KEY, model: env.AI_MODEL_OPTIMIZATION, ...(env.OPENAI_BASE_URL ? { baseUrl: env.OPENAI_BASE_URL } : {}) }
+      ? {
+          apiKey: env.OPENAI_API_KEY,
+          model: env.AI_MODEL_OPTIMIZATION,
+          ...(env.OPENAI_BASE_URL ? { baseUrl: env.OPENAI_BASE_URL } : {}),
+          // Free (cost 0) models count only on a local endpoint such as Ollama.
+          freeModels: isLocalBaseUrl(env.OPENAI_BASE_URL) ? env.AI_FREE_MODELS : [],
+        }
       : null,
     aiDailyBudgetUsd: env.AI_DAILY_BUDGET_USD,
+    appMode: env.APP_MODE,
+  };
+
+  type AnalyzeArgs = { orgId: string; adAccountId: string; trigger: 'schedule' | 'force' | 'chat' };
+  const ADAPTERS: Partial<Record<keyof typeof PLATFORM_ENABLE_KEY, (deps: AnalyzeDeps, args: AnalyzeArgs) => Promise<AnalyzeOutcome>>> = {
+    google: runAnalyzeGoogle,
+    tiktok: runAnalyzeTikTok,
   };
 
   const system = new Worker(
@@ -68,13 +93,23 @@ async function main(): Promise<void> {
       }
       if (job.name === JOB_ANALYZE_ALL) {
         const accounts = await db
-          .select({ id: adAccounts.id, orgId: adAccounts.orgId })
+          .select({ id: adAccounts.id, orgId: adAccounts.orgId, platform: adAccounts.platform })
           .from(adAccounts)
-          .where(and(eq(adAccounts.platform, 'google'), eq(adAccounts.enabled, true)));
+          .where(eq(adAccounts.enabled, true));
         const results: unknown[] = [];
         for (const a of accounts) {
           try {
-            results.push(await runAnalyzeGoogle(analyzeDeps, { orgId: a.orgId, adAccountId: a.id, trigger: 'schedule' }));
+            const run = ADAPTERS[a.platform];
+            if (!run) {
+              console.log(JSON.stringify({ event: 'analyze.skip', adAccountId: a.id, platform: a.platform, reason: 'no_adapter' }));
+              continue;
+            }
+            const flag = PLATFORM_ENABLE_KEY[a.platform];
+            if (!(await loadOrgSettings(db as AppDb, a.orgId))[flag]) {
+              console.log(JSON.stringify({ event: 'analyze.skip', adAccountId: a.id, platform: a.platform, reason: `${flag}=false` }));
+              continue;
+            }
+            results.push(await run(analyzeDeps, { orgId: a.orgId, adAccountId: a.id, trigger: 'schedule' }));
           } catch (err) {
             console.error(JSON.stringify({ event: 'analyze.error', adAccountId: a.id, error: String(err) }));
           }
@@ -118,7 +153,14 @@ async function main(): Promise<void> {
       if (job.name === JOB_ANALYZE_ONE) {
         const data = job.data as { orgId?: string; adAccountId?: string };
         if (!data.orgId || !data.adAccountId) throw new Error('analysis.force requires orgId and adAccountId');
-        return runAnalyzeGoogle(analyzeDeps, { orgId: data.orgId, adAccountId: data.adAccountId, trigger: 'force' });
+        const [acc] = await db
+          .select({ platform: adAccounts.platform })
+          .from(adAccounts)
+          .where(and(eq(adAccounts.id, data.adAccountId), eq(adAccounts.orgId, data.orgId)));
+        if (!acc) throw new Error(`analysis.force: ad account ${data.adAccountId} not found`);
+        const run = ADAPTERS[acc.platform];
+        if (!run) throw new Error(`analysis.force: no analyze adapter for platform ${acc.platform}`);
+        return run(analyzeDeps, { orgId: data.orgId, adAccountId: data.adAccountId, trigger: 'force' });
       }
       throw new Error(`unknown job ${job.name}`);
     },
@@ -154,7 +196,7 @@ async function main(): Promise<void> {
       });
   }, 5_000);
 
-  console.log(`worker up. smartboss=${smartboss ? 'on' : 'off'} google=${google ? 'on' : 'off'} mode=${env.APP_MODE}`);
+  console.log(`worker up. smartboss=${smartboss ? 'on' : 'off'} google=${google ? 'on' : 'off'} tiktok=${tiktok ? 'on' : 'off'} mode=${env.APP_MODE}`);
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`worker stopping on ${signal}`);
