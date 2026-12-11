@@ -46,3 +46,13 @@ export const ERROR_CODES = [
   'RATE_LIMIT',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export const CANDIDATE_OUTCOMES = [
+  'not_picked',
+  'dropped_by_code',
+  'manager_rejected',
+  'manager_revise',
+  'approved',
+  'proposal',
+] as const;
+export type CandidateOutcome = (typeof CANDIDATE_OUTCOMES)[number];

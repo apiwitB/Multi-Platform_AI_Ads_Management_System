@@ -323,6 +323,8 @@ export const analysisRuns = pgTable(
     findings: jsonb('findings'),
     picks: jsonb('picks'),
     protected: jsonb('protected'),
+    /** Picks whose candidate_id was not in the list (no candidate row to carry the outcome). Null: run predates the feature. */
+    droppedUnknown: jsonb('dropped_unknown'),
     aiCostUsd: numeric('ai_cost_usd', { precision: 12, scale: 6 }),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
@@ -340,9 +342,19 @@ export const candidates = pgTable(
     kind: text('kind').notNull(),
     numbers: jsonb('numbers').notNull(),
     why: text('why').notNull().default(''),
+    /** One of CANDIDATE_OUTCOMES (@ads/shared). Plain text so a new value needs no enum migration. */
+    outcome: text('outcome').notNull().default('not_picked'),
+    outcomeReason: text('outcome_reason'),
+    aiReason: text('ai_reason'),
+    aiConfidence: integer('ai_confidence'),
+    managerVerdict: text('manager_verdict'),
+    managerConfidence: integer('manager_confidence'),
+    managerWhy: text('manager_why'),
+    /** No FK on purpose: proposals may be created later or pruned. */
+    proposalId: uuid('proposal_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('candidates_run_idx').on(t.runId)],
+  (t) => [index('candidates_run_idx').on(t.runId), index('candidates_proposal_idx').on(t.proposalId)],
 );
 
 /** Every AI call: model, token use, and whether the schema held. Cost per day comes from here later. */
@@ -361,6 +373,8 @@ export const aiCalls = pgTable(
     inputTokens: integer('input_tokens').notNull().default(0),
     outputTokens: integer('output_tokens').notNull().default(0),
     costUsd: numeric('cost_usd', { precision: 12, scale: 6 }),
+    /** Raw AI answer (parsed JSON), kept for the decision trace. */
+    output: jsonb('output'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('ai_calls_run_idx').on(t.runId)],
