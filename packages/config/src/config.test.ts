@@ -37,6 +37,13 @@ describe('tiktok env', () => {
   it('demo with TIKTOK_ACCESS_TOKEN and empty allowlist fails', () => {
     expect(() => loadEnv({ ...base, APP_MODE: 'demo', TIKTOK_ACCESS_TOKEN: 't' })).toThrow(/TIKTOK_TEST_ADVERTISER_IDS is required in demo/);
   });
+  it('production with TIKTOK_ACCESS_TOKEN and empty allowlist is allowed', () => {
+    const secrets = { SESSION_SECRET: 's', CREDENTIALS_KEK: 'k', SMARTBOSS_WEBHOOK_SECRET: 'w' };
+    expect(() => loadEnv({ ...base, ...secrets, APP_MODE: 'production', TIKTOK_ACCESS_TOKEN: 't' })).not.toThrow();
+  });
+  it('demo without TIKTOK_ACCESS_TOKEN and empty allowlist is allowed', () => {
+    expect(() => loadEnv({ ...base, APP_MODE: 'demo', TIKTOK_TEST_ADVERTISER_IDS: '' })).not.toThrow();
+  });
   it('parses AI_FREE_MODELS', () => {
     expect(loadEnv({ ...base, AI_FREE_MODELS: 'qwen2.5:3b, llama3 ' }).AI_FREE_MODELS).toEqual(['qwen2.5:3b', 'llama3']);
   });
@@ -49,6 +56,13 @@ describe('isLocalBaseUrl', () => {
     expect(isLocalBaseUrl('https://api.openai.com')).toBe(false);
     expect(isLocalBaseUrl('not a url')).toBe(false);
     expect(isLocalBaseUrl(undefined)).toBe(false);
+  });
+  it('rejects look-alike hosts and non-http protocols', () => {
+    expect(isLocalBaseUrl('http://localhost.evil.com')).toBe(false);
+    expect(isLocalBaseUrl('http://127.0.0.1.nip.io')).toBe(false);
+    expect(isLocalBaseUrl('http://localhost@evil.com')).toBe(false);
+    expect(isLocalBaseUrl('ftp://localhost')).toBe(false);
+    expect(isLocalBaseUrl('https://localhost:8443')).toBe(true);
   });
 });
 

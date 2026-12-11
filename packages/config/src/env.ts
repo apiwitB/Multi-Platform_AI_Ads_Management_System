@@ -14,8 +14,9 @@ const csv = z
 export function isLocalBaseUrl(url?: string): boolean {
   if (!url) return false;
   try {
-    const host = new URL(url).hostname;
-    return host === 'localhost' || host === '127.0.0.1';
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1';
   } catch {
     return false;
   }
