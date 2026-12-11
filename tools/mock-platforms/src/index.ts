@@ -1,7 +1,9 @@
-// Local Google Ads (REST + OAuth) stand-in; the OpenAI stand-in covers the four Google AI stages (analysis, optimization, manager review, summary). Dev and tests only.
+// Local Google Ads (REST + OAuth) and read-only TikTok (see tiktok.ts) stand-in; the OpenAI stand-in covers the four Google AI stages (analysis, optimization, manager review, summary). Dev and tests only.
 // Stateful for budgets and keyword status, so an applied change reads back as applied.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { answerFor } from './ai.js';
+import { bangkokDay, daysBetween } from './dates.js';
+import { handleTikTok } from './tiktok.js';
 
 const PORT = Number(process.env.MOCK_PLATFORMS_PORT ?? 4020);
 const CUSTOMER = '1234567890';
@@ -13,17 +15,6 @@ const state = {
   negatives: [] as string[],
 };
 
-function bangkokDay(offset: number): string {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
-const daysBetween = (from: string, to: string): string[] => {
-  const out: string[] = [];
-  for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
-  return out;
-};
 
 // ---- Google rows -----------------------------------------------------------
 function campaignRows(from: string, to: string): unknown[] {
@@ -116,6 +107,9 @@ const server = createServer(async (req, res) => {
     state.negatives = [];
     return send(res, 200, { ok: true });
   }
+  const tiktok = handleTikTok(url, req.headers);
+  if (tiktok) return send(res, tiktok.status, tiktok.body);
+
   return send(res, 404, { error: 'not_found', path: url.pathname });
 });
 
