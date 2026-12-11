@@ -16,6 +16,8 @@ export async function upsertTikTokDaily(
     const budgetAmount = (g && g.budgetMode === 'BUDGET_MODE_DAY' ? g.budget : 0).toFixed(2);
     const channelType = g?.budgetMode ?? '';
     const status = g ? `${g.operationStatus}/${g.secondaryStatus}` : '';
+    // Each ad group has its own budget: key it by the ad-group id so dashboard pacing counts every ad group once.
+    const budgetResource = r.adgroupId;
     const metrics = {
       cost: r.spend.toFixed(2), clicks: r.clicks, impressions: r.impressions,
       conversions: r.results.toFixed(2), conversionsValue: r.value.toFixed(2),
@@ -24,11 +26,11 @@ export async function upsertTikTokDaily(
       .insert(dailyMetrics)
       .values({
         orgId, adAccountId, platform: 'tiktok', entityExternalId: r.adgroupId, entityLevel: 'adgroup', parentExternalId: r.campaignId,
-        entityName: r.adgroupName, date: r.date, ...metrics, budgetAmount, channelType, status,
+        entityName: r.adgroupName, date: r.date, ...metrics, budgetAmount, budgetResource, channelType, status,
       })
       .onConflictDoUpdate({
         target: [dailyMetrics.orgId, dailyMetrics.adAccountId, dailyMetrics.entityExternalId, dailyMetrics.date],
-        set: { ...metrics, entityName: r.adgroupName, parentExternalId: r.campaignId, budgetAmount, channelType, status, syncedAt: sql`now()` },
+        set: { ...metrics, entityName: r.adgroupName, parentExternalId: r.campaignId, budgetAmount, budgetResource, channelType, status, syncedAt: sql`now()` },
       });
   }
 }

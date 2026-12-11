@@ -20,6 +20,7 @@ vi.mock('@ads/db', async (importOriginal) => {
 const { runAnalyzeTikTok } = await import('./tiktok.js');
 const { makeFakeDb } = await import('./fake-db.js');
 const { bangkokDay } = await import('../shared/dates.js');
+const { PROPOSALS_DISABLED_LINE } = await import('./pipeline.js');
 
 const ADVERTISER = '7000000000000000001';
 const NOW = new Date('2026-12-11T03:00:00Z');
@@ -96,7 +97,8 @@ function fakeTikTok(opts: { code?: number; adGroups?: FakeAdGroup[] } = {}): Tik
 }
 
 // Canned AI answers for the four tiktok_* schemas. `extraPick` is added to the optimization answer as is.
-function aiFetch(extraPick?: string) {
+// `summary`: the run-summary text; null = a schema-invalid answer (summary stage fails -> fallback text).
+function aiFetch(extraPick?: string, summary: string | null = `สรุป TikTok ทดสอบ\n${PROPOSALS_DISABLED_LINE}`) {
   const answerFor = (schemaName: string, input: string): unknown => {
     const parsed = JSON.parse(input) as { candidates?: Array<{ candidate_id: string }>; proposals?: Array<{ candidate?: { candidate_id?: string } }> };
     const pick = (id: string) => ({ candidate_id: id, reason: `เหตุผลทดสอบสำหรับ ${id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 80 });
@@ -108,7 +110,7 @@ function aiFetch(extraPick?: string) {
       case 'tiktok_manager_review':
         return { reviews: (parsed.proposals ?? []).flatMap((p) => (p.candidate?.candidate_id ? [{ candidate_id: p.candidate.candidate_id, verdict: 'approve', confidence: 75, why: 'ทดสอบ', revision_notes: '' }] : [])) };
       case 'tiktok_run_summary':
-        return { summary: 'สรุป TikTok ทดสอบ ยังไม่สร้างการ์ด' };
+        return summary === null ? { nope: true } : { summary };
       default:
         throw new Error(`unexpected schema ${schemaName}`);
     }
@@ -124,13 +126,13 @@ function aiFetch(extraPick?: string) {
   return { fetchImpl, schemas, inputs };
 }
 
-async function run(opts: { tiktok?: ReturnType<typeof fakeTikTok>; isTest?: boolean; appMode?: 'demo' | 'production'; extraPick?: string } = {}) {
+async function run(opts: { tiktok?: ReturnType<typeof fakeTikTok>; isTest?: boolean; appMode?: 'demo' | 'production'; extraPick?: string; summary?: string | null } = {}) {
   const account = { id: 'acc', orgId: 'org', platform: 'tiktok', enabled: true, isTest: opts.isTest ?? true, externalId: ADVERTISER };
   const settings = { ...OrgSettingsSchema.parse({}), enable_tiktok: true };
   const fake = makeFakeDb({ account, settings });
   fakeState.current = fake as unknown as typeof fakeState.current;
   const tiktok = opts.tiktok ?? fakeTikTok();
-  const ai = aiFetch(opts.extraPick);
+  const ai = 'summary' in opts ? aiFetch(opts.extraPick, opts.summary) : aiFetch(opts.extraPick);
   const outcome = await runAnalyzeTikTok(
     { db: fake.db, google: null, tiktok, openai: { apiKey: 'test', fetchImpl: ai.fetchImpl }, appMode: opts.appMode ?? 'demo', now: () => NOW },
     { orgId: 'org', adAccountId: 'acc', trigger: 'force' },
@@ -162,6 +164,30 @@ describe('runAnalyzeTikTok', () => {
     expect(summaryInput).toMatchObject({ proposals: 0, proposals_disabled: true });
   });
 
+  const outboxTexts = (log: { inserts: Array<{ table: string; values: unknown }> }) =>
+    log.inserts.filter((i) => i.table === 'outbox').map((i) => (i.values as { payload: { text: string } }).payload.text);
+
+  it('summary already carrying the fixed line is sent unchanged (no duplicate)', async () => {
+    const { log } = await run();
+    expect(outboxTexts(log)).toEqual([`สรุป TikTok ทดสอบ\n${PROPOSALS_DISABLED_LINE}`]);
+  });
+
+  it('AI summary without the fixed line -> the line is appended on its own line', async () => {
+    const { log, finalRun } = await run({ summary: 'สรุป TikTok ทดสอบ' });
+    const [text] = outboxTexts(log);
+    expect(text).toBe(`สรุป TikTok ทดสอบ\n${PROPOSALS_DISABLED_LINE}`);
+    expect(text!.endsWith(`\n${PROPOSALS_DISABLED_LINE}`)).toBe(true);
+    expect(finalRun.summary).toBe(text);
+  });
+
+  it('summary AI failure -> fallback text also ends with the fixed line', async () => {
+    const { log, outcome } = await run({ summary: null });
+    expect(outcome.detail).toBe('proposals_disabled');
+    const [text] = outboxTexts(log);
+    expect(text!.startsWith('สรุปทดสอบ พบ ')).toBe(true);
+    expect(text!.endsWith(`\n${PROPOSALS_DISABLED_LINE}`)).toBe(true);
+  });
+
   it('upserts ad-group rows with entity_level adgroup', async () => {
     const { log } = await run();
     const rows = log.inserts.filter((i) => i.table === 'daily_metrics').map((i) => i.values as Record<string, unknown>);
@@ -173,7 +199,7 @@ describe('runAnalyzeTikTok', () => {
     expect(good).toMatchObject({
       orgId: 'org', adAccountId: 'acc', platform: 'tiktok', entityLevel: 'adgroup', parentExternalId: 'c-manual', entityName: 'Good group',
       cost: '200.00', clicks: 40, impressions: 2000, conversions: '4.00', conversionsValue: '1600.00',
-      budgetAmount: '1000.00', channelType: 'BUDGET_MODE_DAY', status: 'ENABLE/ADGROUP_STATUS_DELIVERY_OK',
+      budgetAmount: '1000.00', budgetResource: 'ag-good', channelType: 'BUDGET_MODE_DAY', status: 'ENABLE/ADGROUP_STATUS_DELIVERY_OK',
     });
     expect(rows.every((r) => r.entityLevel === 'adgroup' && r.platform === 'tiktok')).toBe(true);
   });
@@ -189,7 +215,7 @@ describe('runAnalyzeTikTok', () => {
   it('demo + non-test account -> failed with the ready() message and no TikTok call', async () => {
     const tiktok = fakeTikTok();
     const { outcome, finalRun } = await run({ tiktok, isTest: false, appMode: 'demo' });
-    expect(outcome).toMatchObject({ status: 'failed', proposals: 0 });
+    expect(outcome).toMatchObject({ status: 'failed', detail: 'demo_not_test_account', proposals: 0 });
     expect(finalRun.error).toBe('demo mode: account is not a test account');
     expect(tiktok.calls).toHaveLength(0);
   });
@@ -199,7 +225,7 @@ describe('runAnalyzeTikTok', () => {
     const fake = makeFakeDb({ account, settings: OrgSettingsSchema.parse({}) });
     fakeState.current = fake as unknown as typeof fakeState.current;
     const outcome = await runAnalyzeTikTok({ db: fake.db, google: null, tiktok: null, openai: null, now: () => NOW }, { orgId: 'org', adAccountId: 'acc', trigger: 'force' });
-    expect(outcome.status).toBe('failed');
+    expect(outcome).toMatchObject({ status: 'failed', detail: 'tiktok_not_configured' });
     expect((fake.log.updates.at(-1)!.set as { error: string }).error).toBe('TikTok credentials are not configured');
   });
 

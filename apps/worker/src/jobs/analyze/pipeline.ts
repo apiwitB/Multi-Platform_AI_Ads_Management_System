@@ -28,7 +28,14 @@ export type AnalyzeOutcome = { runId: string; status: 'completed' | 'skipped' | 
 
 export interface StageDef<T> { system: string; schemaName: string; jsonSchema: Record<string, unknown>; zod: ZodType<T> }
 export interface Window { curFrom: string; curTo: string; prevFrom: string; prevTo: string; syncFrom: string; syncTo: string }
-export interface AnalyzeCtx { deps: AnalyzeDeps; orgId: string; account: typeof adAccounts.$inferSelect; settings: OrgSettings; window: Window; runId: string }
+export interface AnalyzeCtx {
+  deps: AnalyzeDeps; orgId: string; account: typeof adAccounts.$inferSelect; settings: OrgSettings; window: Window; runId: string;
+  /** The run's single clock read (the window is built from it). Adapters use this, never `deps.now` again. */
+  now: Date;
+}
+
+/** Fixed line added to the chat summary of a run that creates no cards because the platform has no writer yet (spec §1). */
+export const PROPOSALS_DISABLED_LINE = 'ยังไม่สร้างการ์ด (TikTok ยังไม่เปิดให้แก้)';
 
 export interface Built<C, F extends Record<string, unknown> = Record<string, unknown>> {
   hasData: boolean;
@@ -57,8 +64,8 @@ export interface AnalyzeAdapter<C extends { candidate_id: string; kind: string; 
   job: string;
   cycleDays(s: OrgSettings): number;
   maxRevisions(s: OrgSettings): number;
-  /** null = ready; otherwise the run's error text (e.g. missing credentials). */
-  ready(ctx: AnalyzeCtx): string | null;
+  /** null = ready; otherwise `code` is the outcome detail and `message` the run's error text (e.g. missing credentials). */
+  ready(ctx: AnalyzeCtx): { code: string; message: string } | null;
   /** Fetch + store daily metrics. A throw ends the run as `sync_failed`. */
   sync(ctx: AnalyzeCtx): Promise<S>;
   /** Pure after sync: KPI, candidates, protected items. */
@@ -115,9 +122,11 @@ async function summarizeRun(
 ): Promise<string> {
   const { deps, orgId, runId, settings } = ctx;
   const result = await callAi(deps, { orgId, runId, settings, stage: 'summary', model: settings.ai_models.summary, user: JSON.stringify(input), def });
-  const summary = result.ok
+  let summary = result.ok
     ? result.data.summary
     : `${input.analysis.summary} พบ ${input.candidates.length} candidates และสร้างข้อเสนอ ${input.proposals} รายการ`;
+  // Spec §1: the prompt asks for this line; code guarantees it for both the AI text and the fallback.
+  if (input.proposals_disabled === true && !summary.includes(PROPOSALS_DISABLED_LINE)) summary = `${summary}\n${PROPOSALS_DISABLED_LINE}`;
   await withOrg(deps.db, orgId, async (tx) => {
     await tx.insert(outbox).values({ orgId, kind: 'message', payload: { text: summary } });
   });
@@ -179,11 +188,11 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
     }
   }
 
-  const ctx: AnalyzeCtx = { deps, orgId: args.orgId, account: acc, settings, window, runId: run.id };
+  const ctx: AnalyzeCtx = { deps, orgId: args.orgId, account: acc, settings, window, runId: run.id, now };
   const notReady = adapter.ready(ctx);
   if (notReady !== null) {
-    await finish('failed', { error: notReady });
-    return { runId: run.id, status: 'failed', detail: `${adapter.platform}_not_configured`, proposals: 0 };
+    await finish('failed', { error: notReady.message });
+    return { runId: run.id, status: 'failed', detail: notReady.code, proposals: 0 };
   }
 
   // 1-2. Sync + store daily metrics (adapter).

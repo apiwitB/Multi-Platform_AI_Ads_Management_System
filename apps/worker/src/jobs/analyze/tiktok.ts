@@ -30,18 +30,19 @@ export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced> = {
   cycleDays: (s) => s.tiktok_cycle_days,
   maxRevisions: (s) => s.tiktok_manager_max_revisions,
   ready(ctx) {
-    if (!ctx.deps.tiktok) return 'TikTok credentials are not configured';
-    if (ctx.deps.appMode === 'demo' && !ctx.account.isTest) return 'demo mode: account is not a test account';
+    if (!ctx.deps.tiktok) return { code: 'tiktok_not_configured', message: 'TikTok credentials are not configured' };
+    if (ctx.deps.appMode === 'demo' && !ctx.account.isTest) return { code: 'demo_not_test_account', message: 'demo mode: account is not a test account' };
     return null;
   },
 
   // 1-2. Sync: campaigns, ad groups, ad-group daily; store ad-group daily (upsert).
   // The report spans D-30..D-1 (not ctx.window.syncFrom = D-16) because the learning check counts 30-day results,
-  // as legacy "TikTok Fetch Report 30 Days" did. Same clock as the pipeline's window.
+  // as legacy "TikTok Fetch Report 30 Days" did. Same clock as the pipeline's window (ctx.now).
+  // 30 days is believed to be TikTok's max span for `stat_time_day` reports: don't widen it without checking the API docs.
   async sync(ctx) {
     const tiktok = ctx.deps.tiktok!;
     const advertiserId = ctx.account.externalId;
-    const reportFrom = bangkokDay(-30, ctx.deps.now?.() ?? new Date());
+    const reportFrom = bangkokDay(-30, ctx.now);
     const { tiktok_result_metric: result, tiktok_value_metric: value } = ctx.settings;
     const campaigns = await fetchTikTokCampaigns(tiktok, advertiserId);
     const adGroups = await fetchTikTokAdGroups(tiktok, advertiserId, campaigns.map((c) => c.campaignId));
@@ -54,7 +55,7 @@ export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced> = {
   build(ctx, { campaigns, adGroups, days }) {
     const s = ctx.settings;
     const { curFrom, curTo, prevFrom, prevTo } = ctx.window;
-    const today = bangkokDay(0, ctx.deps.now?.() ?? new Date());
+    const today = bangkokDay(0, ctx.now);
     const built = buildTikTokCandidates(
       { campaigns, adGroups, days, window: { from: curFrom, to: curTo, prevFrom, prevTo }, today },
       {

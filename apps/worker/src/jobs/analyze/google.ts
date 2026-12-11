@@ -52,7 +52,7 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced, GoogleFacts>
   job: 'analyze.google',
   cycleDays: (s) => s.cycle_days,
   maxRevisions: (s) => s.google_manager_max_revisions,
-  ready: (ctx) => (ctx.deps.google ? null : 'Google Ads credentials are not configured'),
+  ready: (ctx) => (ctx.deps.google ? null : { code: 'google_not_configured', message: 'Google Ads credentials are not configured' }),
 
   // 1-2. Sync: campaign daily (D-16..D-1), keyword + search term (current window); store campaign daily (upsert).
   async sync(ctx) {
@@ -110,7 +110,7 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced, GoogleFacts>
     const accId = ctx.account.id;
     const customerId = ctx.account.externalId;
     const { campaigns } = built.facts;
-    const expiresAt = new Date((ctx.deps.now?.() ?? new Date()).getTime() + settings.proposal_ttl_hours * 3600_000);
+    const expiresAt = new Date(ctx.now.getTime() + settings.proposal_ttl_hours * 3600_000);
     const negGroups = new Map<string, { campaign: CampaignInfo | undefined; items: Array<{ c: Extract<Candidate, { kind: 'add_negative_keywords' }>; reason: string; impact: string; risk: string; conf: number; managerReview: Record<string, unknown> }> }>();
     const drafts: AdapterDraft[] = [];
 
