@@ -1,10 +1,11 @@
 import { BadRequestException, Controller, Get, Inject, NotFoundException, Param, Query, Req, UseGuards } from '@nestjs/common';
-import { and, desc, eq, gte, lt, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, lte, ne, or } from 'drizzle-orm';
 import { measurements, proposalEvents, proposals, withOrg, type DbHandle } from '@ads/db';
 import { PLATFORMS, PROPOSAL_STATUSES } from '@ads/shared';
 import { AuthRequest, requireRole, SessionGuard } from '../auth/session.js';
 import { DB_HANDLE } from '../tokens.js';
 import { jsonSafe } from './json-safe.js';
+import { buildTrackRecord } from './track-record.js';
 
 function cursor(value?: string): { createdAt: Date; id: string } | undefined {
   if (!value) return undefined;
@@ -56,7 +57,20 @@ export class ProposalsController {
       if (!proposal) return null;
       const events = await tx.select().from(proposalEvents).where(eq(proposalEvents.proposalId, id)).orderBy(desc(proposalEvents.at));
       const results = await tx.select().from(measurements).where(eq(measurements.proposalId, id)).orderBy(measurements.dayOffset);
-      return { ...proposal, events: jsonSafe(events), measurements: results };
+      let trackRecord = null;
+      if (proposal.source === 'ai') {
+        const history = await tx
+          .select({ id: proposals.id, platform: proposals.platform, changeType: proposals.changeType, status: proposals.status, targetLabel: proposals.targetLabel, createdAt: proposals.createdAt })
+          .from(proposals)
+          .where(and(eq(proposals.source, 'ai'), eq(proposals.platform, proposal.platform), eq(proposals.changeType, proposal.changeType), ne(proposals.id, id)));
+        const ids = history.map((h) => h.id);
+        const ms = ids.length === 0 ? [] : await tx
+          .select({ proposalId: measurements.proposalId, dayOffset: measurements.dayOffset, verdict: measurements.verdict, delta: measurements.delta, measuredAt: measurements.measuredAt })
+          .from(measurements)
+          .where(inArray(measurements.proposalId, ids));
+        trackRecord = buildTrackRecord(history, ms, new Set()).totals;
+      }
+      return { ...proposal, events: jsonSafe(events), measurements: results, track_record: trackRecord };
     });
     if (!result) throw new NotFoundException();
     return result;

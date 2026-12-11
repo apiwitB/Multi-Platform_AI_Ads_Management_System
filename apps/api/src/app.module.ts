@@ -10,6 +10,7 @@ import { AUTH_CONFIG, DB_HANDLE, EXECUTE_QUEUE, REDIS_CLIENT, STATUS_CONFIG, SYS
 import { DashboardController } from './modules/dashboard.controller.js';
 import { AccountsController } from './modules/accounts.controller.js';
 import { ProposalsController } from './modules/proposals.controller.js';
+import { InsightsController } from './modules/insights.controller.js';
 import { RunsController } from './modules/runs.controller.js';
 import { StatusController } from './modules/status.controller.js';
 import { ApiLifecycle } from './lifecycle.js';
@@ -27,7 +28,7 @@ export class AppModule {
   static forRoot(opts: AppOptions): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, WebhooksController, AuthController, DashboardController, ProposalsController, RunsController, AccountsController, StatusController],
+      controllers: [HealthController, WebhooksController, AuthController, DashboardController, ProposalsController, RunsController, AccountsController, StatusController, InsightsController],
       providers: [
         { provide: DB_HANDLE, useFactory: (): DbHandle => createDb(opts.databaseUrl) },
         { provide: REDIS_CLIENT, useFactory: (): Redis => new Redis(opts.redisUrl, { maxRetriesPerRequest: null }) },
