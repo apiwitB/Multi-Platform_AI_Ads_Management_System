@@ -5,7 +5,7 @@ import { AccountOverridesSchema, BLOCKED_GOOGLE_CUSTOMER_IDS } from '@ads/config
 import { fetchCampaignDaily, type CampaignDayRow, type GoogleAdsClient } from '@ads/clients';
 import { adAccounts, enqueueOutbox, loadOrgSettings, measurements, proposals, recordMeasurement, withOrg, type AppDb } from '@ads/db';
 import { inWindow, kpiOf, measureMessage, measureVerdict, measureWindows, type Kpi, type MeasureMetric, type MeasureOffset, type MeasureVerdict, type MeasureWindows } from '@ads/engine';
-import { bangkokDay } from '../analyze/google.js';
+import { bangkokDay } from '../shared/dates.js';
 import { upsertCampaignDaily } from '../sync/campaign-daily.js';
 
 export interface MeasureDeps {

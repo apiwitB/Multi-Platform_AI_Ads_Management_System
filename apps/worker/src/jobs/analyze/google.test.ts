@@ -183,6 +183,7 @@ describe('runAnalyzeGoogle', () => {
         ],
         "picksRejected": 0,
         "proposalsCreated": 3,
+        "protected": [],
         "status": "completed",
         "summary": "สรุปผลการวิเคราะห์ทดสอบ",
       }

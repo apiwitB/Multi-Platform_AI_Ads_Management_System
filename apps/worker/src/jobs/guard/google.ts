@@ -11,7 +11,7 @@ import {
   guardAlertText, guardDecide, guardSkipReason, parseGuardRows, planGuard,
   type GuardAlertKind, type GuardCut, type GuardDecision, type OpenBudgetProposal,
 } from '@ads/engine';
-import { bangkokDay } from '../analyze/google.js';
+import { bangkokDay } from '../shared/dates.js';
 import { cancelledCardPayload } from '../outbox/drain.js';
 
 export interface GuardDeps {
