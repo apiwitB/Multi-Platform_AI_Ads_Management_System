@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import type { OrgSettings } from '@ads/config';
 import { bangkokDay } from '../shared/dates.js';
 import { aiOutputForStorage } from './ai-output.js';
+import { emptyTrace, markDraftFailed, markProposal, mergeDropped, roundTrace, type Trace } from './trace.js';
 
 export type { ProtectedItem };
 
@@ -57,8 +58,11 @@ export type Review = GoogleManagerOutput['reviews'][number];
 
 export interface ApprovedPick<C> { candidate: C; reason: string; expectedImpact: string; risk: string; confidence: number; managerReview: Record<string, unknown> }
 
-/** A draft plus an optional label used in the run's error text when the insert fails (defaults to `entityKey`). */
-export type AdapterDraft = DraftInput & { errorLabel?: string };
+/**
+ * A draft plus an optional label used in the run's error text when the insert fails (defaults to `entityKey`),
+ * and the candidate ids it covers (for the decision trace). The pipeline strips both before `createProposalDraft`.
+ */
+export type AdapterDraft = DraftInput & { errorLabel?: string; candidateKeys?: string[] };
 
 export interface AnalyzeAdapter<C extends { candidate_id: string; kind: string; why: string }, S, F extends Record<string, unknown> = Record<string, unknown>> {
   platform: 'google' | 'tiktok';
@@ -115,6 +119,15 @@ async function callAi<T>(
     output: aiOutputForStorage(result),
   }));
   return result;
+}
+
+/** One update per candidate with its decision trace. Called before every `finish` once candidates exist. */
+async function writeTrace(ctx: AnalyzeCtx, trace: Trace): Promise<void> {
+  await withOrg(ctx.deps.db, ctx.orgId, async (tx) => {
+    for (const [candidateKey, entry] of trace.entries) {
+      await tx.update(candidatesTable).set(entry).where(and(eq(candidatesTable.runId, ctx.runId), eq(candidatesTable.candidateKey, candidateKey)));
+    }
+  });
 }
 
 async function summarizeRun(
@@ -231,9 +244,11 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
     for (const c of cands) await tx.insert(candidatesTable).values({ orgId: args.orgId, runId: run.id, candidateKey: c.candidate_id, kind: c.kind, numbers: c as unknown as Record<string, unknown>, why: c.why });
   });
   const disabled = adapter.toDrafts ? {} : { proposals_disabled: true };
+  let committed = emptyTrace(cands.map((c) => c.candidate_id));
   if (cands.length === 0) {
+    await writeTrace(ctx, committed);
     const summary = await summarizeRun(ctx, adapter.stages.summary, { analysis, ...built.facts, candidates: [], proposals: 0, ...disabled });
-    await finish('completed', { candidatesCount: 0, skipReason: 'no_candidates', summary, findings: analysis.findings, protected: prot });
+    await finish('completed', { candidatesCount: 0, skipReason: 'no_candidates', summary, findings: analysis.findings, protected: prot, droppedUnknown: committed.droppedUnknown });
     return { runId: run.id, status: 'completed', detail: 'no_candidates', proposals: 0 };
   }
 
@@ -249,22 +264,30 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
       orgId: args.orgId, runId: run.id, settings, stage: 'optimization', model: settings.ai_models.optimization, user: optimizationText, def: adapter.stages.optimization,
     });
     if (!optimized.ok) {
-      await finish('failed', { candidatesCount: cands.length, findings: analysis.findings, protected: prot, error: `AI optimization failed: ${optimized.error}`.slice(0, 500) });
+      await writeTrace(ctx, committed);
+      await finish('failed', { candidatesCount: cands.length, findings: analysis.findings, protected: prot, droppedUnknown: committed.droppedUnknown, error: `AI optimization failed: ${optimized.error}`.slice(0, 500) });
       return { runId: run.id, status: 'failed', detail: 'ai_failed', proposals: 0 };
     }
     optimizationInput = optimized.data.proposals;
     const validated = validatePicks(optimizationInput, cands);
     rejectedCount += validated.rejected.length;
-    if (validated.valid.length === 0) break;
+    if (validated.valid.length === 0) {
+      committed = mergeDropped(committed, validated.rejected);
+      break;
+    }
 
     const managerText = JSON.stringify({ analysis, proposals: validated.valid.map((p) => ({ ...p, candidate: p.candidate })) });
     const manager = await callAi(deps, {
       orgId: args.orgId, runId: run.id, settings, stage: 'manager', model: settings.ai_models.manager, user: managerText, def: adapter.stages.manager,
     });
     if (!manager.ok) {
-      await finish('failed', { candidatesCount: cands.length, picksRejected: rejectedCount, findings: analysis.findings, protected: prot, error: `AI manager failed: ${manager.error}`.slice(0, 500) });
+      committed = roundTrace(emptyTrace(cands.map((c) => c.candidate_id)), validated.rejected, validated.valid, undefined);
+      await writeTrace(ctx, committed);
+      await finish('failed', { candidatesCount: cands.length, picksRejected: rejectedCount, findings: analysis.findings, protected: prot, droppedUnknown: committed.droppedUnknown, error: `AI manager failed: ${manager.error}`.slice(0, 500) });
       return { runId: run.id, status: 'failed', detail: 'manager_failed', proposals: 0 };
     }
+    // Each round's trace is built fresh: `approved` below holds only this round's picks.
+    committed = roundTrace(emptyTrace(cands.map((c) => c.candidate_id)), validated.rejected, validated.valid, manager.data.reviews);
     const reviewCounts = new Map<string, number>();
     for (const review of manager.data.reviews) reviewCounts.set(review.candidate_id, (reviewCounts.get(review.candidate_id) ?? 0) + 1);
     const byId = new Map(manager.data.reviews.filter((r) => reviewCounts.get(r.candidate_id) === 1).map((r) => [r.candidate_id, r]));
@@ -281,10 +304,11 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
 
   // 6a. No writer for this platform yet: keep the approved picks on the run, create nothing.
   if (!adapter.toDrafts) {
+    await writeTrace(ctx, committed);
     const summary = await summarizeRun(ctx, adapter.stages.summary, { analysis, ...built.facts, candidates: cands, proposals: 0, ...disabled });
     await finish('completed', {
       candidatesCount: cands.length, proposalsCreated: 0, picksRejected: rejectedCount, summary, findings: analysis.findings,
-      skipReason: 'proposals_disabled', picks: approved.map(toPickRecord), protected: prot, error: null,
+      skipReason: 'proposals_disabled', picks: approved.map(toPickRecord), protected: prot, droppedUnknown: committed.droppedUnknown, error: null,
     });
     log('analyze.done', { candidates: cands.length, proposals: 0, rejected: rejectedCount, picks: approved.length, proposalsDisabled: true });
     return { runId: run.id, status: 'completed', detail: 'proposals_disabled', proposals: 0 };
@@ -293,17 +317,21 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
   // 6b. Create drafts (adapter decides grouping and shape).
   let created = 0;
   const errors: string[] = [];
-  for (const { errorLabel, ...draft } of adapter.toDrafts(ctx, approved, built)) {
+  for (const { errorLabel, candidateKeys, ...draft } of adapter.toDrafts(ctx, approved, built)) {
     try {
-      await createProposalDraft(deps.db, draft);
+      const row = await createProposalDraft(deps.db, draft);
+      markProposal(committed, candidateKeys ?? [], row?.id ?? null);
       created++;
     } catch (err) {
-      errors.push(`${errorLabel ?? draft.entityKey}: ${describeDraftError(err)}`);
+      const message = describeDraftError(err);
+      markDraftFailed(committed, candidateKeys ?? [], message);
+      errors.push(`${errorLabel ?? draft.entityKey}: ${message}`);
     }
   }
+  await writeTrace(ctx, committed);
 
   const summary = await summarizeRun(ctx, adapter.stages.summary, { analysis, ...built.facts, candidates: cands, proposals: created });
-  await finish('completed', { candidatesCount: cands.length, proposalsCreated: created, picksRejected: rejectedCount, summary, findings: analysis.findings, protected: prot, error: errors.length ? errors.join('; ').slice(0, 500) : null });
+  await finish('completed', { candidatesCount: cands.length, proposalsCreated: created, picksRejected: rejectedCount, summary, findings: analysis.findings, protected: prot, droppedUnknown: committed.droppedUnknown, error: errors.length ? errors.join('; ').slice(0, 500) : null });
   log('analyze.done', { candidates: cands.length, proposals: created, rejected: rejectedCount, errors: errors.length });
   return { runId: run.id, status: 'completed', detail: 'ok', proposals: created };
 }

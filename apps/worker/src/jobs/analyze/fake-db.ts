@@ -14,6 +14,8 @@ export interface FakeDbOptions {
   account: Record<string, unknown>;
   settings: Record<string, unknown>;
   recentRuns?: unknown[];
+  /** Make `createProposalDraft` throw for matching drafts. */
+  failDraft?: (draft: Record<string, unknown>) => boolean;
 }
 
 export function makeFakeDb(opts: FakeDbOptions): { module: Partial<typeof AdsDb>; db: AppDb; log: FakeLog } {
@@ -56,7 +58,9 @@ export function makeFakeDb(opts: FakeDbOptions): { module: Partial<typeof AdsDb>
     withOrg: async (_db: unknown, _orgId: string, fn: (t: unknown) => unknown) => fn(tx),
     loadOrgSettings: async () => opts.settings,
     createProposalDraft: async (_db: unknown, draft: unknown) => {
+      if (opts.failDraft?.(draft as Record<string, unknown>)) throw new Error('draft rejected');
       log.drafts.push(draft);
+      return { id: `p-${log.drafts.length}` };
     },
   } as unknown as Partial<typeof AdsDb>;
 

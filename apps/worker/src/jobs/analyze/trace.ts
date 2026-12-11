@@ -63,6 +63,9 @@ export function roundTrace(
     if (mine.length !== 1) {
       e.outcome = 'manager_rejected';
       e.outcomeReason = MANAGER_NO_ANSWER;
+      e.managerVerdict = null;
+      e.managerConfidence = null;
+      e.managerWhy = null;
       continue;
     }
     const review = mine[0]!;
@@ -97,6 +100,6 @@ export function markProposal(t: Trace, candidateIds: string[], proposalId: strin
 export function markDraftFailed(t: Trace, candidateIds: string[], error: string): void {
   for (const id of candidateIds) {
     const e = t.entries.get(id);
-    if (e) e.outcomeReason = error;
+    if (e) { e.outcome = 'approved'; e.outcomeReason = error; }
   }
 }

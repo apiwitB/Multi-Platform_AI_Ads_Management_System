@@ -67,4 +67,15 @@ describe('decision trace', () => {
     expect(t.entries.get('c2')).toMatchObject({ outcome: 'proposal', proposalId: 'p-1' });
     expect(t.entries.get('c3')).toMatchObject({ outcome: 'proposal', proposalId: 'p-1' });
   });
+
+  it('markDraftFailed sets outcome approved explicitly', () => {
+    const t = emptyTrace(['c1']);
+    markDraftFailed(t, ['c1'], 'boom');
+    expect(t.entries.get('c1')).toMatchObject({ outcome: 'approved', outcomeReason: 'boom' });
+  });
+
+  it('no-answer pick has null manager fields', () => {
+    const t = roundTrace(emptyTrace(['c1']), [], [pick('c1')], []);
+    expect(t.entries.get('c1')).toMatchObject({ outcome: 'manager_rejected', managerVerdict: null, managerConfidence: null, managerWhy: null });
+  });
 });

@@ -164,6 +164,14 @@ describe('runAnalyzeTikTok', () => {
     expect(summaryInput).toMatchObject({ proposals: 0, proposals_disabled: true });
   });
 
+  it('proposals disabled: approved picks stay approved', async () => {
+    const { log, finalRun } = await run();
+    const traces = log.updates.filter((u) => u.table === 'candidates').map((u) => u.set as Record<string, unknown>);
+    expect(traces.filter((t) => t.outcome === 'approved')).toHaveLength(2);
+    expect(traces.some((t) => t.outcome === 'proposal')).toBe(false);
+    expect(finalRun.droppedUnknown).toEqual([]);
+  });
+
   const outboxTexts = (log: { inserts: Array<{ table: string; values: unknown }> }) =>
     log.inserts.filter((i) => i.table === 'outbox').map((i) => (i.values as { payload: { text: string } }).payload.text);
 

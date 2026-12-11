@@ -27,7 +27,7 @@ const daysBetween = (from: string, to: string): string[] => {
 };
 
 // Same rows as tools/mock-platforms: campaign 42 at 100 THB/day, ROAS 6, budget 500 THB.
-function fakeGoogle(): GoogleAdsClient {
+function fakeGoogle(extraTerms: string[] = []): GoogleAdsClient {
   return {
     search: async (_cid: string, query: string) => {
       const m = query.match(/BETWEEN '([^']+)' AND '([^']+)'/);
@@ -46,7 +46,7 @@ function fakeGoogle(): GoogleAdsClient {
         ];
       }
       if (query.includes('FROM search_term_view')) {
-        return [{ campaign: { id: '42' }, searchTermView: { searchTerm: 'ฟรี', status: 'NONE' }, metrics: { clicks: '40', costMicros: '1500000000', conversions: 0 } }];
+        return ['ฟรี', ...extraTerms].map((term) => ({ campaign: { id: '42' }, searchTermView: { searchTerm: term, status: 'NONE' }, metrics: { clicks: '40', costMicros: '1500000000', conversions: 0 } }));
       }
       return [];
     },
@@ -171,6 +171,7 @@ describe('runAnalyzeGoogle', () => {
       {
         "aiCostUsd": "0",
         "candidatesCount": 3,
+        "droppedUnknown": [],
         "error": null,
         "findings": [
           {
@@ -188,5 +189,75 @@ describe('runAnalyzeGoogle', () => {
         "summary": "สรุปผลการวิเคราะห์ทดสอบ",
       }
     `);
+  });
+
+  // Decision trace: one candidates update per candidate, written before the run is finished.
+  type Review = { verdict: string; why: string };
+  async function runTrace(opts: { picks?: string[]; reviews?: Record<string, Review>; failDraft?: (d: Record<string, unknown>) => boolean; badOptimization?: boolean; extraTerms?: string[] } = {}) {
+    const account = { id: 'acc', orgId: 'org', platform: 'google', enabled: true, isTest: true, externalId: CUSTOMER };
+    const settings = { ...OrgSettingsSchema.parse({}), target_roas: 4 };
+    const fake = makeFakeDb({ account, settings, ...(opts.failDraft ? { failDraft: opts.failDraft } : {}) });
+    fakeState.current = fake as unknown as typeof fakeState.current;
+    const picks = opts.picks ?? ['budget-42-up', 'pause-7~99', 'neg-42-1'];
+    const fetchTrace = (async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body) as { input: string; text: { format: { name: string } } };
+      const name = body.text.format.name;
+      let answer: unknown;
+      if (name === 'google_optimization') {
+        answer = opts.badOptimization
+          ? { nope: true }
+          : { proposals: picks.map((id) => ({ candidate_id: id, reason: `เหตุผล ${id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 82 })) };
+      } else if (name === 'google_manager_review') {
+        const parsed = JSON.parse(body.input) as { proposals: Array<{ candidate: { candidate_id: string } }> };
+        answer = { reviews: parsed.proposals.map((p) => ({ candidate_id: p.candidate.candidate_id, verdict: opts.reviews?.[p.candidate.candidate_id]?.verdict ?? 'approve', confidence: 80, why: opts.reviews?.[p.candidate.candidate_id]?.why ?? 'ทดสอบ', revision_notes: '' })) };
+      } else {
+        answer = answerFor(name, body.input);
+      }
+      return new Response(JSON.stringify({ output_text: JSON.stringify(answer), usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const outcome = await runAnalyzeGoogle(
+      { db: fake.db, google: fakeGoogle(opts.extraTerms), openai: { apiKey: 'test', fetchImpl: fetchTrace }, now: () => new Date('2026-12-11T03:00:00Z') },
+      { orgId: 'org', adAccountId: 'acc', trigger: 'force' },
+    );
+    const traces = fake.log.updates.filter((u) => u.table === 'candidates').map((u) => u.set as Record<string, unknown>);
+    const runUpdates = fake.log.updates.filter((u) => u.table === 'analysis_runs');
+    return { outcome, traces, log: fake.log, finalRun: runUpdates.at(-1)!.set as Record<string, unknown> };
+  }
+
+  it('records outcomes on candidates', async () => {
+    const { traces, finalRun, log } = await runTrace({ reviews: { 'pause-7~99': { verdict: 'reject', why: 'เสี่ยงเกินไป' } } });
+    expect(traces).toHaveLength(log.inserts.filter((i) => i.table === 'candidates').length);
+    expect(traces.filter((t) => t.outcome === 'proposal')).toHaveLength(2);
+    expect(traces).toContainEqual(expect.objectContaining({ outcome: 'proposal', proposalId: 'p-1' }));
+    expect(traces).toContainEqual(expect.objectContaining({ outcome: 'manager_rejected', managerWhy: 'เสี่ยงเกินไป', outcomeReason: 'เสี่ยงเกินไป' }));
+    expect(finalRun.droppedUnknown).toEqual([]);
+  });
+
+  it('negative group maps all its candidates to one proposal', async () => {
+    const { traces } = await runTrace({ picks: ['neg-42-1', 'neg-42-2'], extraTerms: ['ฟรี2'] });
+    const proposals = traces.filter((t) => t.outcome === 'proposal');
+    expect(proposals).toHaveLength(2);
+    expect(proposals[0]!.proposalId).toBe('p-1');
+    expect(proposals[1]!.proposalId).toBe('p-1');
+  });
+
+  it('draft error leaves candidates approved', async () => {
+    const { traces } = await runTrace({ picks: ['budget-42-up', 'pause-7~99'], failDraft: (d) => d.entityKey === 'budget-42' });
+    expect(traces).toContainEqual(expect.objectContaining({ outcome: 'approved', outcomeReason: expect.stringContaining('draft rejected') }));
+    expect(traces.filter((t) => t.outcome === 'proposal')).toHaveLength(1);
+  });
+
+  it('optimization failure still writes the trace for nothing picked', async () => {
+    const { traces, finalRun, log } = await runTrace({ badOptimization: true });
+    expect(finalRun.status).toBe('failed');
+    expect(finalRun.droppedUnknown).toEqual([]);
+    expect(traces).toHaveLength(log.inserts.filter((i) => i.table === 'candidates').length);
+    for (const t of traces) expect(t.outcome).toBe('not_picked');
+  });
+
+  it('createProposalDraft never receives candidateKeys or errorLabel', async () => {
+    const { log } = await runTrace();
+    for (const d of log.drafts) expect(Object.keys(d as object)).not.toEqual(expect.arrayContaining(['candidateKeys']));
+    for (const d of log.drafts) expect(d).not.toHaveProperty('errorLabel');
   });
 });

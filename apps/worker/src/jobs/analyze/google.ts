@@ -122,7 +122,7 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced, GoogleFacts>
         negGroups.set(c.campaign_id, g);
         continue;
       }
-      drafts.push({ ...singleDraft(c, v, accId, customerId, expiresAt, orgId), managerReview: v.managerReview, errorLabel: c.candidate_id });
+      drafts.push({ ...singleDraft(c, v, accId, customerId, expiresAt, orgId), managerReview: v.managerReview, errorLabel: c.candidate_id, candidateKeys: [c.candidate_id] });
     }
     for (const [campaignId, g] of negGroups) {
       const negatives = g.items.map((i) => ({ text: i.c.search_term, match_type: settings.negative_match_type }));
@@ -133,7 +133,7 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced, GoogleFacts>
         before: {}, after: { negatives }, reason: g.items.map((i) => i.reason).join(' | '),
         evidence: g.items.map((i) => ({ label: 'คำค้น', value: `${i.c.search_term}: ${i.c.why}` })),
         confidence: Math.min(...g.items.map((i) => i.conf)), managerReview: { reviews: g.items.map((i) => i.managerReview) }, expiresAt,
-        errorLabel: `neg-${campaignId}`,
+        errorLabel: `neg-${campaignId}`, candidateKeys: g.items.map((i) => i.c.candidate_id),
       });
     }
     return drafts;
