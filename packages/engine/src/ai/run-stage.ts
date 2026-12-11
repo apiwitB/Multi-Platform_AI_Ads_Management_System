@@ -23,7 +23,7 @@ export interface StageCall<T> {
 
 export type StageResult<T> =
   | { ok: true; data: T; usage: StageUsage; attempts: number; raw: string }
-  | { ok: false; error: string; attempts: number; usage: StageUsage };
+  | { ok: false; error: string; attempts: number; usage: StageUsage; lastText?: string };
 
 export async function runStage<T>(call: StageCall<T>): Promise<StageResult<T>> {
   const fetchImpl = call.fetchImpl ?? fetch;
@@ -32,6 +32,7 @@ export async function runStage<T>(call: StageCall<T>): Promise<StageResult<T>> {
   const usage: StageUsage = { inputTokens: 0, outputTokens: 0 };
   let lastError = 'no attempt';
   let userText = call.user;
+  let lastText: string | undefined; // last model text received, kept for the trust pages
 
   for (let attempt = 1; attempt <= max; attempt++) {
     let text: string;
@@ -51,11 +52,12 @@ export async function runStage<T>(call: StageCall<T>): Promise<StageResult<T>> {
       if (!res.ok) {
         lastError = `openai http ${res.status}: ${JSON.stringify(body).slice(0, 200)}`;
         if (res.status >= 500 || res.status === 429) continue; // transient: try again
-        return { ok: false, error: lastError, attempts: attempt, usage };
+        return { ok: false, error: lastError, attempts: attempt, usage, ...(lastText !== undefined ? { lastText } : {}) };
       }
       usage.inputTokens += body.usage?.input_tokens ?? 0;
       usage.outputTokens += body.usage?.output_tokens ?? 0;
       text = extractText(body);
+      lastText = text;
     } catch (err) {
       lastError = `openai request failed: ${String(err)}`;
       continue;
@@ -74,7 +76,7 @@ export async function runStage<T>(call: StageCall<T>): Promise<StageResult<T>> {
     lastError = `schema: ${checked.error.issues.slice(0, 3).map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`;
     userText = `${call.user}\n\nคำตอบก่อนหน้าไม่ผ่าน schema: ${lastError} ตอบใหม่ตาม schema เท่านั้น`;
   }
-  return { ok: false, error: lastError, attempts: max, usage };
+  return { ok: false, error: lastError, attempts: max, usage, ...(lastText !== undefined ? { lastText } : {}) };
 }
 
 interface ResponsesBody {

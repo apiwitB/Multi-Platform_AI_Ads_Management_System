@@ -11,6 +11,7 @@ import {
 import { createHash } from 'node:crypto';
 import type { OrgSettings } from '@ads/config';
 import { bangkokDay } from '../shared/dates.js';
+import { aiOutputForStorage } from './ai-output.js';
 
 export type { ProtectedItem };
 
@@ -111,6 +112,7 @@ async function callAi<T>(
     attempts: result.attempts, schemaOk: result.ok, error: result.ok ? null : result.error,
     inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens,
     costUsd: costUsd === null ? null : costUsd.toFixed(6),
+    output: aiOutputForStorage(result),
   }));
   return result;
 }
