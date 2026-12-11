@@ -29,10 +29,10 @@ export interface StageDef<T> { system: string; schemaName: string; jsonSchema: R
 export interface Window { curFrom: string; curTo: string; prevFrom: string; prevTo: string; syncFrom: string; syncTo: string }
 export interface AnalyzeCtx { deps: AnalyzeDeps; orgId: string; account: typeof adAccounts.$inferSelect; settings: OrgSettings; window: Window; runId: string }
 
-export interface Built<C> {
+export interface Built<C, F extends Record<string, unknown> = Record<string, unknown>> {
   hasData: boolean;
-  /** Spread into the optimization and summary prompts, between `analysis` and `candidates` (Google: `{ campaigns }`). */
-  facts: Record<string, unknown>;
+  /** Spread into the optimization and summary prompts, between `analysis` and `candidates` (Google: `{ campaigns }`). Also handed to `toDrafts` via `built`. */
+  facts: F;
   /**
    * Analysis-stage prompt body after `window`. Optional: when absent the pipeline sends `{ ...facts, candidates }`.
    * Google sets it because its analysis prompt uses slimmer campaign/candidate views than the later stages.
@@ -51,7 +51,7 @@ export interface ApprovedPick<C> { candidate: C; reason: string; expectedImpact:
 /** A draft plus an optional label used in the run's error text when the insert fails (defaults to `entityKey`). */
 export type AdapterDraft = DraftInput & { errorLabel?: string };
 
-export interface AnalyzeAdapter<C extends { candidate_id: string; kind: string; why: string }, S> {
+export interface AnalyzeAdapter<C extends { candidate_id: string; kind: string; why: string }, S, F extends Record<string, unknown> = Record<string, unknown>> {
   platform: 'google' | 'tiktok';
   job: string;
   cycleDays(s: OrgSettings): number;
@@ -61,7 +61,7 @@ export interface AnalyzeAdapter<C extends { candidate_id: string; kind: string; 
   /** Fetch + store daily metrics. A throw ends the run as `sync_failed`. */
   sync(ctx: AnalyzeCtx): Promise<S>;
   /** Pure after sync: KPI, candidates, protected items. */
-  build(ctx: AnalyzeCtx, synced: S): Built<C>;
+  build(ctx: AnalyzeCtx, synced: S): Built<C, F>;
   stages: {
     analysis: StageDef<{ summary: string; findings: Array<Record<string, unknown>> }>;
     optimization: StageDef<{ proposals: Pick[] }>;
@@ -71,7 +71,7 @@ export interface AnalyzeAdapter<C extends { candidate_id: string; kind: string; 
   /** Field of an analysis finding that must be in `Built.findingIds` ('campaign_id' for Google, 'target_id' for TikTok). */
   findingKey: string;
   /** Absent = stop before proposals (run completes with skipReason 'proposals_disabled'). */
-  toDrafts?(ctx: AnalyzeCtx, approved: ApprovedPick<C>[]): AdapterDraft[];
+  toDrafts?(ctx: AnalyzeCtx, approved: ApprovedPick<C>[], built: Built<C, F>): AdapterDraft[];
 }
 
 async function callAi<T>(
@@ -130,9 +130,9 @@ function toPickRecord<C extends { candidate_id: string }>(p: ApprovedPick<C>): R
   };
 }
 
-export async function runAnalyze<C extends { candidate_id: string; kind: string; why: string }, S>(
+export async function runAnalyze<C extends { candidate_id: string; kind: string; why: string }, S, F extends Record<string, unknown> = Record<string, unknown>>(
   deps: AnalyzeDeps,
-  adapter: AnalyzeAdapter<C, S>,
+  adapter: AnalyzeAdapter<C, S, F>,
   args: { orgId: string; adAccountId: string; trigger: 'schedule' | 'force' | 'chat' },
 ): Promise<AnalyzeOutcome> {
   const now = deps.now?.() ?? new Date();
@@ -281,7 +281,7 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
   // 6b. Create drafts (adapter decides grouping and shape).
   let created = 0;
   const errors: string[] = [];
-  for (const { errorLabel, ...draft } of adapter.toDrafts(ctx, approved)) {
+  for (const { errorLabel, ...draft } of adapter.toDrafts(ctx, approved, built)) {
     try {
       await createProposalDraft(deps.db, draft);
       created++;

@@ -44,10 +44,10 @@ function campaignsOf(ctx: AnalyzeCtx, campRows: CampaignDay[]): CampaignInfo[] {
   });
 }
 
-/** build() keeps each run's campaign KPI here so toDrafts() can label negatives exactly as before (keyed by the run's ctx). */
-const campaignsByRun = new WeakMap<AnalyzeCtx, CampaignInfo[]>();
+/** Spread into the optimization/summary prompts; toDrafts reads campaign names from it. */
+type GoogleFacts = { campaigns: CampaignInfo[] };
 
-export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced> = {
+export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced, GoogleFacts> = {
   platform: 'google',
   job: 'analyze.google',
   cycleDays: (s) => s.cycle_days,
@@ -70,7 +70,6 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced> = {
   build(ctx, { campRows, kwRows, stRows }) {
     const { settings } = ctx;
     const campaigns = campaignsOf(ctx, campRows);
-    campaignsByRun.set(ctx, campaigns);
     const hasData = campaigns.some((c) => c.current.daysWithData > 0);
     const cands = hasData
       ? buildGoogleCandidates(
@@ -106,11 +105,11 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced> = {
   findingKey: 'campaign_id',
 
   // 6. Drafts. Negatives are grouped into one proposal per campaign, after the single-entity drafts.
-  toDrafts(ctx, approved) {
+  toDrafts(ctx, approved, built) {
     const { settings, orgId } = ctx;
     const accId = ctx.account.id;
     const customerId = ctx.account.externalId;
-    const campaigns = campaignsByRun.get(ctx) ?? [];
+    const { campaigns } = built.facts;
     const expiresAt = new Date((ctx.deps.now?.() ?? new Date()).getTime() + settings.proposal_ttl_hours * 3600_000);
     const negGroups = new Map<string, { campaign: CampaignInfo | undefined; items: Array<{ c: Extract<Candidate, { kind: 'add_negative_keywords' }>; reason: string; impact: string; risk: string; conf: number; managerReview: Record<string, unknown> }> }>();
     const drafts: AdapterDraft[] = [];
