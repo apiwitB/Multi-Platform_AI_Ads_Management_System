@@ -56,6 +56,15 @@
 - step = min(`*_budget_step_pct`(20), `max_budget_change_pct`(30)); งบแคมเปญพิจารณาเมื่อไม่มีตัวลูกที่ protected
 - จำกัดการ์ด `*_max_cards_per_run`(5)
 
+### TikTok — ที่สร้างแล้ว (`tiktok-candidates.ts`, 11 ธ.ค.)
+> Port จาก `legacy/n8n/code/tiktok-build-candidates.js` ทีละบรรทัด · `tiktok-oracle.test.ts` รันไฟล์ legacy จริง (stub n8n globals) กับ fixture ชุดเดียวกันแล้วเทียบ candidates, protected และ KPI ทั้งโหมด CPA และ ROAS · รายละเอียดใน [spec §4](../superpowers/specs/2026-12-11-tiktok-analyze-design.md)
+- **เปลี่ยนจาก legacy โดยตั้งใจ** (มี test แยกใน `tiktok-candidates.test.ts`):
+  1. Upgraded Smart+ (`upgradedSmartPlus`) ใช้กฎเดียวกับ manual ทั้งระดับ ad group และแคมเปญ (legacy ข้ามทุกตัวที่ `is_smart_performance_campaign = true`)
+  2. `budget_auto_adjust_strategy` ไม่ใช่ `UNSET`/ว่าง → protected "TikTok ปรับงบเองอยู่ (…)" (ad group: ไม่เสนออะไรเลยรวม pause; แคมเปญ: ไม่เสนอปรับงบแคมเปญ)
+  3. `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` ไม่เสนอปรับงบ (เสนอเฉพาะ `BUDGET_MODE_DAY`) แต่ยังเสนอ pause ได้ · ข้อนี้ legacy ก็ทำแบบนี้อยู่แล้ว เขียน test ไว้กันถอย
+- **ไม่เปลี่ยน:** legacy Smart+ (`is_smart_performance_campaign = true` ที่ไม่ใช่ upgraded) ยังห้ามแตะ · ad group ที่ protected ยังนับเป็น "ตัวเปิด" ในแคมเปญตอนเช็ค pause (เหมือน legacy)
+- ตัดออกจากฟังก์ชัน pure: cycle gate (`tiktok_cycle_days`) และเช็ค API error ให้ worker ทำ · คืนค่าเสมอ (legacy คืน `[]` เมื่อไม่มี candidate)
+
 ### Budget Guard (Google, ทุกชั่วโมง)
 > ที่สร้างแล้ว (8 ธ.ค.): `monthly_budget = 0` ถือว่ายังไม่ตั้ง ข้ามบัญชี (ต้นแบบจะแจ้งว่าครบงบ) · ยังไม่มี auto-apply: แจ้งเตือนและการ์ดเท่านั้น · เมื่อครบงบหรือคาดว่าเกิน ยกเลิกข้อเสนอเพิ่มงบที่ `draft`/`pending` ของบัญชีนั้น · ไม่เสนอลดงบที่ระบบนี้แก้สำเร็จภายใน `guard_cooldown_hours` (24) ชม. (ไม่เห็นการแก้ที่ทำใน Google Ads เอง)
 - ใช้ครบงบเดือน → alert (+ pause campaigns ถ้า `guard_auto_apply`)
