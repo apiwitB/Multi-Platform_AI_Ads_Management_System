@@ -284,6 +284,8 @@ export const dailyMetrics = pgTable(
     adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
     platform: platformEnum('platform').notNull(),
     entityExternalId: text('entity_external_id').notNull(),
+    entityLevel: text('entity_level').notNull().default('campaign'),
+    parentExternalId: text('parent_external_id').notNull().default(''),
     entityName: text('entity_name').notNull().default(''),
     date: text('date').notNull(), // YYYY-MM-DD, Asia/Bangkok
     cost: numeric('cost', { precision: 14, scale: 2 }).notNull().default('0'),
@@ -319,6 +321,8 @@ export const analysisRuns = pgTable(
     error: text('error'),
     summary: text('summary'),
     findings: jsonb('findings'),
+    picks: jsonb('picks'),
+    protected: jsonb('protected'),
     aiCostUsd: numeric('ai_cost_usd', { precision: 12, scale: 6 }),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),

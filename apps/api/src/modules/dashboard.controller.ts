@@ -61,7 +61,7 @@ export class DashboardController {
     return withOrg(this.handle.db, orgId, async (tx) => {
       const accountRows = await tx.select().from(adAccounts).where(and(eq(adAccounts.orgId, orgId), ...(platform ? [eq(adAccounts.platform, platform as 'google' | 'meta' | 'tiktok')] : [])));
       const raw = await tx
-        .select({ accountId: dailyMetrics.adAccountId, campaignId: dailyMetrics.entityExternalId, campaignName: dailyMetrics.entityName, date: dailyMetrics.date, cost: dailyMetrics.cost, conversions: dailyMetrics.conversions, value: dailyMetrics.conversionsValue, budgetAmount: dailyMetrics.budgetAmount, budgetResource: dailyMetrics.budgetResource, budgetShared: dailyMetrics.budgetShared })
+        .select({ accountId: dailyMetrics.adAccountId, campaignId: dailyMetrics.entityExternalId, campaignName: dailyMetrics.entityName, date: dailyMetrics.date, cost: dailyMetrics.cost, conversions: dailyMetrics.conversions, value: dailyMetrics.conversionsValue, budgetAmount: dailyMetrics.budgetAmount, budgetResource: dailyMetrics.budgetResource, budgetShared: dailyMetrics.budgetShared, entityLevel: dailyMetrics.entityLevel, parentExternalId: dailyMetrics.parentExternalId })
         .from(dailyMetrics)
         .where(and(eq(dailyMetrics.orgId, orgId), gte(dailyMetrics.date, from), lte(dailyMetrics.date, dates.to > today ? dates.to : today)));
       const synced = await tx.select({ accountId: dailyMetrics.adAccountId, at: max(dailyMetrics.syncedAt) }).from(dailyMetrics).where(eq(dailyMetrics.orgId, orgId)).groupBy(dailyMetrics.adAccountId);
@@ -69,7 +69,9 @@ export class DashboardController {
       const rows: CampaignDayRow[] = raw.filter((r) => currency.has(r.accountId)).map((r) => ({
         accountId: r.accountId, currency: currency.get(r.accountId)!, campaignId: r.campaignId, campaignName: r.campaignName, date: r.date,
         cost: Number(r.cost), conversions: Number(r.conversions), value: Number(r.value),
-        budgetAmount: Number(r.budgetAmount ?? 0), budgetResource: r.budgetResource ?? r.campaignId, budgetShared: r.budgetShared ?? false,
+        budgetAmount: Number(r.budgetAmount ?? 0), budgetResource: r.budgetResource || r.campaignId, budgetShared: r.budgetShared ?? false,
+        // TikTok stores ad groups: the campaign list rolls them up to their campaign; pacing keeps one budget per ad group.
+        ...(r.entityLevel === 'adgroup' && r.parentExternalId ? { parentCampaignId: r.parentExternalId } : {}),
       }));
 
       // Latest finding per campaign, from each account's latest completed analysis.

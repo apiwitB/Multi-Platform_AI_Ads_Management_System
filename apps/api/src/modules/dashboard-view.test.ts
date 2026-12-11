@@ -18,6 +18,16 @@ describe('topCampaigns', () => {
     const rows = Array.from({ length: 12 }, (_, i) => row({ campaignId: String(i), cost: i }));
     expect(topCampaigns(rows, new Map(), 10)).toHaveLength(10);
   });
+  it('rolls ad-group rows (TikTok) up to their parent campaign', () => {
+    const rows = [
+      row({ campaignId: 'ag-1', campaignName: 'Group 1', parentCampaignId: 'c-1', cost: 100 }),
+      row({ campaignId: 'ag-2', campaignName: 'Group 2', parentCampaignId: 'c-1', cost: 50 }),
+      row({ campaignId: '42', cost: 120 }),
+    ];
+    const out = topCampaigns(rows, new Map([['c-1', 'ดี']]));
+    expect(out.map((c) => [c.campaign_id, c.campaign_name, c.spend])).toEqual([['c-1', 'c-1', 150], ['42', 'Search A', 120]]);
+    expect(out[0]).toMatchObject({ conversions: 2, finding: 'ดี' });
+  });
   it('gives no CPA without conversions', () => {
     expect(topCampaigns([row({ conversions: 0 })], new Map())[0]!.cpa).toBeNull();
   });

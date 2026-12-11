@@ -13,6 +13,8 @@ export interface CampaignDayRow {
   budgetAmount: number;
   budgetResource: string;
   budgetShared: boolean;
+  /** Set for sub-campaign rows (TikTok ad groups): topCampaigns rolls them up to this campaign. */
+  parentCampaignId?: string;
 }
 
 export interface CampaignView {
@@ -31,10 +33,12 @@ export interface CampaignView {
 export function topCampaigns(rows: CampaignDayRow[], findings: Map<string, string>, limit = 10): CampaignView[] {
   const byCampaign = new Map<string, CampaignView>();
   for (const r of rows) {
-    const key = `${r.accountId}:${r.campaignId}`;
+    // Ad-group rows count toward their campaign. daily_metrics holds no campaign name for them, so the id stands in.
+    const id = r.parentCampaignId ?? r.campaignId;
+    const key = `${r.accountId}:${id}`;
     const c = byCampaign.get(key) ?? {
-      account_id: r.accountId, campaign_id: r.campaignId, campaign_name: r.campaignName, currency: r.currency,
-      spend: 0, conversions: 0, value: 0, cpa: null, roas: 0, finding: findings.get(r.campaignId) ?? null,
+      account_id: r.accountId, campaign_id: id, campaign_name: r.parentCampaignId ?? r.campaignName, currency: r.currency,
+      spend: 0, conversions: 0, value: 0, cpa: null, roas: 0, finding: findings.get(id) ?? null,
     };
     c.spend += r.cost;
     c.conversions += r.conversions;

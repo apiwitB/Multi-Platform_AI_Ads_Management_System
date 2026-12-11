@@ -1,6 +1,7 @@
 export * from './rules/google-compare.js';
 export * from './rules/kpi.js';
 export * from './rules/google-candidates.js';
+export * from './rules/tiktok-candidates.js';
 export * from './rules/validate-ai.js';
 export * from './rules/guard.js';
 export * from './policy/assert-allowed.js';
@@ -9,6 +10,10 @@ export * from './ai/google-optimization.js';
 export * from './ai/google-analysis.js';
 export * from './ai/google-manager.js';
 export * from './ai/google-summary.js';
+export * from './ai/tiktok-optimization.js';
+export * from './ai/tiktok-analysis.js';
+export * from './ai/tiktok-manager.js';
+export * from './ai/tiktok-summary.js';
 export * from './ai/cost.js';
 export type { ZodType } from 'zod';
 export * from './rules/measure.js';

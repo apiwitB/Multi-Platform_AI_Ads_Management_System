@@ -6,7 +6,8 @@ const rates: Record<string, { input: number; output: number }> = {
   'gpt-6-luna': { input: 0.1, output: 0.5 },
 };
 
-export function estimateAiCostUsd(model: string, inputTokens: number, outputTokens: number): number | null {
+export function estimateAiCostUsd(model: string, inputTokens: number, outputTokens: number, freeModels: string[] = []): number | null {
+  if (freeModels.includes(model)) return 0;
   const rate = rates[model];
   if (!rate) return null;
   return Math.round(((inputTokens * rate.input + outputTokens * rate.output) / 1_000_000) * 1_000_000) / 1_000_000;

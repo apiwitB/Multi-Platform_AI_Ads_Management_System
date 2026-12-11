@@ -1,8 +1,8 @@
 // Turns the AI's picks into proposals. Only candidate_ids that exist survive; numbers come from the candidate.
-import type { Candidate } from './google-candidates.js';
+// Generic over the platform's candidate type: anything with a candidate_id.
 
-export interface ValidatedPick {
-  candidate: Candidate;
+export interface ValidatedPick<C extends { candidate_id: string }> {
+  candidate: C;
   reason: string;
   expectedImpact: string;
   risk: string;
@@ -14,14 +14,22 @@ export interface RejectedPick {
   reason: string;
 }
 
-export function validatePicks(
+/** A candidate the rules refused to offer the AI, with the reason (shown on the run, never picked). */
+export interface ProtectedItem {
+  level: string;
+  target_id: string;
+  target_name: string;
+  reason: string;
+}
+
+export function validatePicks<C extends { candidate_id: string }>(
   picks: Array<{ candidate_id: string; reason: string; expected_impact: string; risk: string; confidence: number }>,
-  candidates: Candidate[],
+  candidates: C[],
   maxProposals = 8,
-): { valid: ValidatedPick[]; rejected: RejectedPick[] } {
+): { valid: ValidatedPick<C>[]; rejected: RejectedPick[] } {
   const byId = new Map(candidates.map((c) => [c.candidate_id, c]));
   const seen = new Set<string>();
-  const valid: ValidatedPick[] = [];
+  const valid: ValidatedPick<C>[] = [];
   const rejected: RejectedPick[] = [];
   for (const p of picks) {
     const c = byId.get(p.candidate_id);
