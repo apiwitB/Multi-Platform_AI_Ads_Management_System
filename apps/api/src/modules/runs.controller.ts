@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, lt, or } from 'drizzle-orm';
+import { runFunnel } from './run-view.js';
 import { adAccounts, aiCalls, analysisRuns, candidates, withOrg, type DbHandle } from '@ads/db';
 import type { Queue } from 'bullmq';
 import { SYSTEM_QUEUE } from '../tokens.js';
@@ -52,17 +53,21 @@ export class RunsController {
   }
 
   @Get(':id')
-  async detail(@Req() req: AuthRequest, @Param('id') id: string) {
+  async detail(@Req() req: AuthRequest, @Param('id') id: string, @Query('include') include?: string) {
     const user = requireRole(req.user, ['viewer', 'operator', 'admin', 'owner']);
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('invalid id');
+    if (include !== undefined && include !== 'output') throw new BadRequestException('invalid include');
+    const allCallColumns = getTableColumns(aiCalls);
+    const { output, ...callColumnsWithoutOutput } = allCallColumns;
+    const callColumns = include === 'output' ? { ...callColumnsWithoutOutput, output } : callColumnsWithoutOutput;
     const result = await withOrg(this.handle.db, user.orgId, async (tx) => {
       const [run] = await tx.select().from(analysisRuns).where(eq(analysisRuns.id, id)).limit(1);
       if (!run) return null;
       const [runCandidates, calls] = await Promise.all([
         tx.select().from(candidates).where(eq(candidates.runId, id)),
-        tx.select().from(aiCalls).where(eq(aiCalls.runId, id)).orderBy(aiCalls.createdAt),
+        tx.select(callColumns).from(aiCalls).where(eq(aiCalls.runId, id)).orderBy(aiCalls.createdAt),
       ]);
-      return { ...run, candidates: runCandidates, ai_calls: calls };
+      return { ...run, candidates: runCandidates, ai_calls: calls, funnel: runFunnel(runCandidates, run.droppedUnknown) };
     });
     if (!result) throw new NotFoundException();
     return result;
