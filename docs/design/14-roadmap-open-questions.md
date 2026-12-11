@@ -41,6 +41,7 @@
 - [ ] TikTok ค่า `secondary_status` ของ ad group (หน้า Enumeration) และมีสัญญาณ learning ไหม
 - [ ] ตัดสิน: ปรับงบแคมเปญที่เป็น `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` ได้ไหม (ใช้ได้ถึง 125%/วัน)
 - [ ] TikTok `tiktok_value_metric=total_complete_payment_rate` เป็นมูลค่าหรืออัตรา
+- [ ] TikTok report แบ่งวันตาม timezone ของ advertiser แต่ช่วงวิเคราะห์ของเราเป็นวันของ Bangkok · ถ้าบัญชีไม่ได้ตั้งเป็น Asia/Bangkok วันจะเหลื่อมกัน · พิจารณาเก็บ `ad_accounts.timezone` แล้วคิดช่วงตามนั้น (04 §6.1)
 - [ ] Meta field expansion `campaign{adsets{status}}` · `meta_currency_offset`=100
 - [ ] Google: developer token ไม่ต้องใช้จริงกับ v26 (ตาม skill)
 - [ ] กฎ budget Google แบบ candidate ให้ผลใกล้ v6

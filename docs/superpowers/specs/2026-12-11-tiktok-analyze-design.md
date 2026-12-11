@@ -94,7 +94,7 @@ Port จาก legacy ทีละบรรทัด ตัวเลขทุก
 
 ## 6. AI ในเครื่อง (Ollama)
 ทดสอบแล้ว 2026-12-11: Ollama 0.40.21 รองรับ `POST /v1/responses` + `text.format.json_schema strict` · `qwen2.5:3b` ตอบ JSON ถูกรูปแบบ
-- ใช้: `OPENAI_BASE_URL=http://localhost:11434`, `OPENAI_API_KEY=ollama` (ค่าอะไรก็ได้), และตั้ง `ai_models` ของ org เป็น `qwen2.5:3b`
+- ใช้: `OPENAI_BASE_URL=http://localhost:11434`, `OPENAI_API_KEY=ollama` (ค่าอะไรก็ได้), `AI_FREE_MODELS=qwen2.5:3b`, ตั้ง `ai_models` ของ org เป็น `qwen2.5:3b` **และ `AI_MODEL_OPTIMIZATION=qwen2.5:3b`** (worker เอาโมเดลขั้น optimization จาก env นี้ ไม่ใช่ `ai_models` ของ org ถ้าไม่ตั้ง ขั้น optimization จะยิงชื่อโมเดล OpenAI ไปที่ Ollama แล้ว fail)
 - ปัญหา: `estimateAiCostUsd` คืน `null` กับโมเดลที่ไม่มีราคา แล้ว `callAi` ปฏิเสธ ("AI model has no configured price")
 - แก้: env ใหม่ `AI_FREE_MODELS` (คั่นด้วย comma) → ราคา 0 · **ใช้ได้เฉพาะเมื่อ `OPENAI_BASE_URL` ชี้ไป localhost/127.0.0.1** (กันใครตั้งโมเดลจริงเป็นฟรีแล้วข้ามงบ AI) · `ai_calls.cost_usd = 0`
 - โมเดล 3B อาจตอบผิด schema บ่อย: พฤติกรรมเดิมใช้ได้ (retry ใน `runStage` แล้ว fail run + log) ไม่ต้องทำอะไรเพิ่ม

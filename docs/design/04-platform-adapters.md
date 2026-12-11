@@ -101,7 +101,17 @@ Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` · heade
 - `createTikTokClient` (`packages/clients/src/tiktok.ts`) อ่านอย่างเดียว ทั้ง endpoint เดิมและ `smart_plus/` · ใน demo ปฏิเสธ advertiser ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ก่อนยิง request
 - `analyze.tiktok` (`apps/worker/src/jobs/analyze/tiktok.ts`) ใช้ pipeline ร่วมกับ Google · worker เลือก adapter ตาม platform ของบัญชี และข้ามแพลตฟอร์มที่ `enable_<platform>` ใน org settings เป็น false
 - Report ดึง **30 วัน (D-30..D-1)** ไม่ใช่ช่วง sync 16 วันของ Google เพราะเช็ก learning นับผล 30 วัน (เหมือน legacy "TikTok Fetch Report 30 Days")
-- **ยังไม่สร้าง proposal**: ฝั่งเขียน TikTok ปิดอยู่ run จึงจบที่ `completed` + `skip_reason = proposals_disabled` เก็บ picks ของ AI และส่งข้อความสรุป 1 ข้อความ ไม่มีการ์ด
+- **ยังไม่สร้าง proposal**: ฝั่งเขียน TikTok ปิดอยู่ run จึงจบที่ `completed` + `skip_reason = proposals_disabled` เก็บ picks ของ AI และส่งข้อความสรุป 1 ข้อความ ไม่มีการ์ด · โค้ดต่อท้ายข้อความด้วยบรรทัด "ยังไม่สร้างการ์ด (TikTok ยังไม่เปิดให้แก้)" เสมอ (ทั้งข้อความจาก AI และข้อความสำรอง)
+- **Dashboard:** `daily_metrics` ของ TikTok เป็นระดับ ad group (`entity_level='adgroup'`, `budget_resource` = ad group id) · รายการแคมเปญบน dashboard รวม ad group ขึ้นเป็นแคมเปญแม่ (`parent_external_id`) · ชื่อแคมเปญยังไม่ได้เก็บใน `daily_metrics` จึงแสดง campaign id แทนชื่อ · pacing นับงบทีละ ad group · ยอดรวมบัญชีไม่เปลี่ยน
+- Error ของ TikTok: `detail` ขึ้นต้นด้วย code ตัวเลข (เช่น `40001: ...`) · การจับคู่ code → `AUTH`/`RATE_LIMIT` ยังไม่ได้ยืนยันกับหน้า error code ของ TikTok · `getAll` หยุดเมื่อหน้าว่าง และหยุดด้วย error เมื่อเกิน 100 หน้า
+
+**เช็กลิสต์ตอนได้ token จริงครั้งแรก**
+- [ ] ยืนยัน error code (`40001`, `40002`, `40105` = AUTH · `40100`, `40133` = RATE_LIMIT) กับหน้า error code ของ TikTok
+- [ ] ยืนยัน `page_size` สูงสุดของ `smart_plus/*` (เราส่ง 1000) และ endpoint เดิม
+- [ ] ยืนยันว่า report `stat_time_day` ดึงได้สูงสุด 30 วัน (adapter ดึง D-30..D-1 อย่าขยายก่อนเช็ก)
+- [ ] ถ้าใช้ Ollama: ตั้ง `AI_MODEL_OPTIMIZATION=qwen2.5:3b` (worker ไม่อ่านขั้นนี้จาก `ai_models` ของ org)
+- [ ] ดู timezone ของ advertiser (report แบ่งวันตาม timezone บัญชี ช่วงของเราเป็นวัน Bangkok · 14 เรื่องค้าง)
+- [ ] ก่อนเปิดฝั่งเขียน TikTok: ใช้ `tiktok_max_cards_per_run` จำกัดจำนวนการ์ดต่อ run (ตอนนี้ยังไม่มีโค้ดใช้)
 
 ## 7. SmartBoss client
 ดู 07 · อยู่ใน `packages/clients/smartboss` (ไม่ใช่ writer โฆษณา)
