@@ -3,7 +3,7 @@
 // Docs: 03 §2, 05 §2, 06 §3-4, spec 2026-12-11-tiktok-analyze §1. Does NOT import @ads/execute (only the execute job may).
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { adAccounts, analysisRuns, aiCalls, candidates as candidatesTable, createProposalDraft, describeDraftError, loadOrgSettings, outbox, withOrg, type AppDb, type DraftInput } from '@ads/db';
-import type { GoogleAdsClient } from '@ads/clients';
+import type { GoogleAdsClient, TikTokClient } from '@ads/clients';
 import {
   estimateAiCostUsd, runStage, validatePicks,
   type GoogleManagerOutput, type GoogleOptimizationOutput, type ProtectedItem, type ZodType,
@@ -17,6 +17,7 @@ export type { ProtectedItem };
 export interface AnalyzeDeps {
   db: AppDb;
   google: GoogleAdsClient | null;
+  tiktok?: TikTokClient | null;
   openai: { apiKey: string; model?: string; baseUrl?: string; fetchImpl?: typeof fetch; freeModels?: string[] } | null;
   aiDailyBudgetUsd?: number;
   appMode?: 'demo' | 'production';
