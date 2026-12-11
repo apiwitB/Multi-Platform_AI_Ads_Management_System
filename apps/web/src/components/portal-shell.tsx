@@ -4,16 +4,18 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { apiRequest, readCookie, type AppStatus, type User } from '../lib/api';
+import { IconAccounts, IconLogout, IconOverview, IconProposals, IconRuns } from './icons';
+import { Pill } from './ui';
 
 const UserContext = createContext<User | null>(null);
 /** The signed-in user. Pages render only inside the shell, after the session check. */
 export const useUser = () => useContext(UserContext);
 
 const navItems = [
-  { href: '/', label: 'ภาพรวม', mark: '01' },
-  { href: '/proposals', label: 'คำขอปรับ', mark: '02' },
-  { href: '/runs', label: 'ประวัติการรัน', mark: '03' },
-  { href: '/accounts', label: 'บัญชี', mark: '04' },
+  { href: '/', label: 'ภาพรวม', icon: IconOverview },
+  { href: '/proposals', label: 'คำขอปรับ', icon: IconProposals },
+  { href: '/runs', label: 'ประวัติการรัน', icon: IconRuns },
+  { href: '/accounts', label: 'บัญชี', icon: IconAccounts },
 ];
 
 export function PortalShell({ children }: { children: React.ReactNode }) {
@@ -54,24 +56,43 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     }
   }
 
-  if (checking || !user) return <main className="grid min-h-screen place-items-center p-6"><div className="rounded-2xl border border-[#e4eae5] bg-white px-6 py-5 text-sm text-slate-500">กำลังตรวจสอบ session…</div></main>;
+  if (checking || !user) return <main className="grid min-h-dvh place-items-center p-6"><p role="status" className="flex items-center gap-2 text-sm text-muted"><span className="size-1.5 rounded-full bg-accent motion-safe:animate-pulse" />กำลังตรวจสอบ session…</p></main>;
 
-  return <div className="min-h-screen lg:grid lg:grid-cols-[250px_1fr]">
-    <aside className="bg-[#18342e] px-5 py-5 text-white lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-[250px] lg:flex-col lg:px-6 lg:py-7">
-      <Link href="/" className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-[#c8f169] text-sm font-black text-[#18342e]">AM</span><span><span className="block text-sm font-bold tracking-wide">ADS MANAGER</span><span className="mt-0.5 block text-[11px] text-emerald-100/60">workspace console</span></span></Link>
-      <div className="mt-8 inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#d9f5a4]"><span className="size-1.5 rounded-full bg-[#c8f169]" />{status?.app_mode === 'demo' ? 'DEMO MODE' : status?.app_mode === 'production' ? 'PRODUCTION' : 'WORKSPACE'}</div>
-      <nav className="mt-8 grid grid-cols-2 gap-2 lg:grid-cols-1">{navItems.map((item) => {
+  const initials = user.name.trim().slice(0, 1).toUpperCase() || '?';
+  const mode = status?.app_mode;
+
+  return <div className="min-h-dvh lg:grid lg:grid-cols-[232px_1fr]">
+    <aside className="border-b border-line bg-subtle px-3 py-3 lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-[232px] lg:flex-col lg:border-b-0 lg:border-r lg:px-3 lg:py-4">
+      <div className="flex items-center justify-between gap-2 px-2 lg:mb-6">
+        <Link href="/" className="flex items-center gap-2.5 rounded-md">
+          <span className="grid size-7 place-items-center rounded-md bg-primary text-primary-fg"><svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" aria-hidden><path d="M5 17 10 11l3 3 6-7" /></svg></span>
+          <span className="text-sm font-semibold tracking-tight text-fg">Ads Manager</span>
+        </Link>
+        {mode && <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${mode === 'demo' ? 'bg-warning-soft text-warning ring-warning/25' : 'bg-surface text-fg-2 ring-line'}`}>{mode === 'demo' ? 'Demo' : 'Production'}</span>}
+      </div>
+      <nav aria-label="เมนูหลัก" className="mt-3 flex gap-1 overflow-x-auto lg:mt-0 lg:flex-col">{navItems.map((item) => {
         const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-        return <Link key={item.href} href={item.href} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${active ? 'bg-white text-[#18342e] font-bold' : 'text-emerald-50/75 hover:bg-white/10 hover:text-white'}`}><span className={`text-[10px] font-bold ${active ? 'text-emerald-700' : 'text-emerald-100/40'}`}>{item.mark}</span><span>{item.label}</span></Link>;
+        const Icon = item.icon;
+        return <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={`flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors ${active ? 'bg-surface font-medium text-fg shadow-[0_0_0_1px_var(--line)]' : 'text-muted hover:bg-hover hover:text-fg'}`}><Icon className={`size-4 ${active ? 'text-accent' : ''}`} />{item.label}</Link>;
       })}</nav>
-      <div className="mt-auto hidden rounded-2xl border border-white/10 bg-white/5 p-4 lg:block"><p className="text-xs font-semibold text-white">อ่านข้อมูลจาก API</p><p className="mt-1 text-xs leading-5 text-emerald-50/55">การอนุมัติและแก้ไขโฆษณาทำใน SmartBoss</p></div>
+      <div className="mt-auto hidden lg:block">
+        <p className="px-2 pb-3 text-xs leading-5 text-faint">อนุมัติและแก้โฆษณาใน SmartBoss · หน้านี้ดูข้อมูลอย่างเดียว</p>
+        <div className="flex items-center gap-2.5 border-t border-line px-2 pt-3">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{initials}</span>
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-fg">{user.name}</p><p className="text-xs text-muted">{user.role}</p></div>
+          <button onClick={logout} aria-label="ออกจากระบบ" title="ออกจากระบบ" className="grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg"><IconLogout className="size-4" /></button>
+        </div>
+      </div>
     </aside>
-    <div className="min-w-0 lg:col-start-2"><header className="sticky top-0 z-10 flex min-h-16 items-center justify-between border-b border-[#e4eae5] bg-[#f7f9f7]/90 px-5 backdrop-blur sm:px-8"><div><p className="text-xs text-slate-500">องค์กร</p><p className="text-sm font-semibold text-slate-800">{user.name} <span className="font-normal text-slate-400">· {user.role}</span></p></div><div className="flex items-center gap-3">{status && (killed
-        ? <span role="status" className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-white" />หยุดการแก้โฆษณาทั้งหมด{status.kill_switch.global ? ' (ระดับระบบ)' : ''}</span>
-        : <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200"><span className="size-1.5 rounded-full bg-emerald-600" />แก้โฆษณาได้ตามที่อนุมัติ</span>)}
-      {status?.app_mode === 'demo' && <span className="rounded-full bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900">DEMO</span>}<button onClick={logout} className="rounded-lg border border-[#dbe4dc] bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:border-slate-400 hover:text-slate-900">ออกจากระบบ</button></div></header>
-      {logoutError && <div role="alert" className="mx-5 mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:mx-8">{logoutError}</div>}
-      <UserContext.Provider value={user}><main className="mx-auto max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9">{children}</main></UserContext.Provider>
+    <div className="min-w-0 lg:col-start-2">
+      <header className="sticky top-0 z-10 flex h-12 items-center justify-end gap-2 border-b border-line bg-bg/85 px-5 backdrop-blur-md sm:px-8">
+        {status && (killed
+          ? <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-danger px-2.5 py-1 text-xs font-medium text-white"><span className="size-1.5 rounded-full bg-white" />หยุดการแก้โฆษณาทั้งหมด{status.kill_switch.global ? ' (ระดับระบบ)' : ''}</span>
+          : <Pill tone="success">แก้โฆษณาได้ตามที่อนุมัติ</Pill>)}
+        <button onClick={logout} className="rounded-md px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-fg lg:hidden">ออกจากระบบ</button>
+      </header>
+      {logoutError && <div role="alert" className="mx-5 mt-4 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger sm:mx-8">{logoutError}</div>}
+      <UserContext.Provider value={user}><main key={pathname} className="enter mx-auto max-w-[1360px] px-5 py-7 sm:px-8 sm:py-8">{children}</main></UserContext.Provider>
     </div>
   </div>;
 }

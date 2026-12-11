@@ -34,10 +34,10 @@ export function ForceRunButton({ onQueued }: { onQueued: () => void }) {
 
   return <div className="flex flex-col items-start gap-2 sm:items-end">
     <div className="flex flex-wrap items-center gap-2">
-      {items.length > 1 && <select aria-label="บัญชีที่จะวิเคราะห์" value={selected} onChange={(e) => setAccountId(e.target.value)} className="rounded-lg border border-[#dbe4dc] bg-white px-3 py-2.5 text-sm">{items.map((a) => <option key={a.id} value={a.id}>{a.name || a.externalId}</option>)}</select>}
-      <button type="button" onClick={run} disabled={busy || !selected} className="rounded-lg bg-[#18342e] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#244a3e] disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'กำลังส่ง…' : 'วิเคราะห์ตอนนี้'}</button>
+      {items.length > 1 && <select aria-label="บัญชีที่จะวิเคราะห์" value={selected} onChange={(e) => setAccountId(e.target.value)} className="rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-sm">{items.map((a) => <option key={a.id} value={a.id}>{a.name || a.externalId}</option>)}</select>}
+      <button type="button" onClick={run} disabled={busy || !selected} className="rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'กำลังส่ง…' : 'วิเคราะห์ตอนนี้'}</button>
     </div>
-    {accounts.data && !items.length && <p className="text-xs text-slate-500">ไม่มีบัญชี Google ที่เปิดใช้งาน</p>}
-    {message && <p role="status" className={`text-xs ${message.ok ? 'text-emerald-800' : 'text-rose-700'}`}>{message.text}</p>}
+    {accounts.data && !items.length && <p className="text-xs text-muted">ไม่มีบัญชี Google ที่เปิดใช้งาน</p>}
+    {message && <p role="status" className={`text-xs ${message.ok ? 'text-accent' : 'text-danger'}`}>{message.text}</p>}
   </div>;
 }

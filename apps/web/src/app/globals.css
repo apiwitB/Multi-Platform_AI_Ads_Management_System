@@ -1,25 +1,132 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. One neutral scale plus one accent, light and dark from the same
+ * names (light-dark() follows color-scheme, which follows the OS setting).
+ * Components use the semantic names only: bg-surface, text-muted, border-line…
+ */
 :root {
-  color-scheme: light;
-  --ink: #172522;
-  --muted: #718078;
-  --line: #e4eae5;
-  --paper: #ffffff;
-  --canvas: #f4f7f4;
-  --forest: #18342e;
-  --lime: #c8f169;
+  color-scheme: light dark;
+
+  --bg: light-dark(oklch(98.6% 0.002 250), oklch(15.5% 0.005 260));
+  --surface: light-dark(oklch(100% 0 0), oklch(19% 0.006 260));
+  --subtle: light-dark(oklch(97.2% 0.003 250), oklch(21.5% 0.006 260));
+  --hover: light-dark(oklch(96% 0.004 250), oklch(23.5% 0.007 260));
+  --line: light-dark(oklch(92.6% 0.004 250), oklch(26.5% 0.007 260));
+  --line-strong: light-dark(oklch(87.5% 0.006 250), oklch(33% 0.008 260));
+
+  --fg: light-dark(oklch(21% 0.012 260), oklch(96% 0.003 260));
+  --fg-2: light-dark(oklch(37% 0.012 260), oklch(83% 0.006 260));
+  --muted: light-dark(oklch(50% 0.012 260), oklch(69% 0.008 260));
+  --faint: light-dark(oklch(57% 0.01 260), oklch(60% 0.008 260));
+
+  --primary: light-dark(oklch(21% 0.012 260), oklch(96% 0.003 260));
+  --primary-hover: light-dark(oklch(32% 0.012 260), oklch(86% 0.004 260));
+  --primary-fg: light-dark(oklch(100% 0 0), oklch(18% 0.01 260));
+
+  --accent: light-dark(oklch(50% 0.12 162), oklch(76% 0.14 162));
+  --accent-soft: light-dark(oklch(96.5% 0.03 162), oklch(26% 0.045 162));
+
+  --success: light-dark(oklch(48% 0.12 155), oklch(78% 0.14 155));
+  --success-soft: light-dark(oklch(96.5% 0.035 155), oklch(26% 0.045 155));
+  --warning: light-dark(oklch(52% 0.12 65), oklch(82% 0.13 75));
+  --warning-soft: light-dark(oklch(97% 0.04 85), oklch(27% 0.045 70));
+  --danger: light-dark(oklch(51% 0.19 25), oklch(73% 0.15 22));
+  --danger-soft: light-dark(oklch(97% 0.018 20), oklch(26% 0.06 22));
+  --info: light-dark(oklch(50% 0.16 255), oklch(76% 0.11 250));
+  --info-soft: light-dark(oklch(96.5% 0.025 255), oklch(26% 0.05 255));
+  --progress: light-dark(oklch(50% 0.18 295), oklch(77% 0.12 295));
+  --progress-soft: light-dark(oklch(96.5% 0.03 295), oklch(26% 0.06 295));
+
+  --chart-google: light-dark(oklch(55% 0.12 162), oklch(72% 0.13 162));
+  --chart-meta: light-dark(oklch(55% 0.15 260), oklch(72% 0.12 260));
+  --chart-tiktok: light-dark(oklch(62% 0.15 45), oklch(74% 0.13 50));
+
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-strong) transparent;
 }
 
-* { box-sizing: border-box; }
-html, body { min-height: 100%; }
-body {
-  margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
-  font-size: 14px;
+@theme inline {
+  --font-sans: var(--font-anuphan), ui-sans-serif, system-ui, "Leelawadee UI", sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-progress: var(--progress);
+  --color-progress-soft: var(--progress-soft);
 }
-button, input, select { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
-::selection { background: #d9f4a3; color: #172522; }
+
+@layer base {
+  html { background: var(--bg); }
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  ::selection { background: var(--accent-soft); color: var(--fg); }
+  ::placeholder { color: var(--faint); }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Form fields share one look; only flag a field after the user has touched it. */
+  input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea {
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    transition: border-color 120ms, box-shadow 120ms;
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]):user-invalid { border-color: var(--danger); }
+
+  table { font-variant-numeric: tabular-nums; }
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@utility enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fade-up 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
