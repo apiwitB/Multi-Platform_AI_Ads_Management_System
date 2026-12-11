@@ -75,7 +75,8 @@ describe('decision trace', () => {
   });
 
   it('no-answer pick has null manager fields', () => {
-    const t = roundTrace(emptyTrace(['c1']), [], [pick('c1')], []);
+    const seeded = roundTrace(emptyTrace(['c1']), [], [pick('c1')], [{ candidate_id: 'c1', verdict: 'approve', confidence: 0.7, why: 'ok' }]);
+    const t = roundTrace(seeded, [], [pick('c1')], []);
     expect(t.entries.get('c1')).toMatchObject({ outcome: 'manager_rejected', managerVerdict: null, managerConfidence: null, managerWhy: null });
   });
 });

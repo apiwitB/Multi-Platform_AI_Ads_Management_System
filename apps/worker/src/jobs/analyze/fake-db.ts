@@ -15,6 +15,8 @@ export interface FakeDbOptions {
   settings: Record<string, unknown>;
   recentRuns?: unknown[];
   /** Make `createProposalDraft` throw for matching drafts. */
+  /** Make every update to the `candidates` table throw. */
+  failCandidateUpdate?: boolean;
   failDraft?: (draft: Record<string, unknown>) => boolean;
 }
 
@@ -48,6 +50,7 @@ export function makeFakeDb(opts: FakeDbOptions): { module: Partial<typeof AdsDb>
     update: (t: Parameters<typeof getTableName>[0]) => ({
       set: (set: unknown) => ({
         where: async () => {
+          if (opts.failCandidateUpdate && getTableName(t) === 'candidates') throw new Error('trace write failed');
           log.updates.push({ table: getTableName(t), set });
         },
       }),

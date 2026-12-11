@@ -193,23 +193,31 @@ describe('runAnalyzeGoogle', () => {
 
   // Decision trace: one candidates update per candidate, written before the run is finished.
   type Review = { verdict: string; why: string };
-  async function runTrace(opts: { picks?: string[]; reviews?: Record<string, Review>; failDraft?: (d: Record<string, unknown>) => boolean; badOptimization?: boolean; extraTerms?: string[] } = {}) {
+  async function runTrace(opts: { picks?: string[]; reviews?: Record<string, Review>; failDraft?: (d: Record<string, unknown>) => boolean; badOptimization?: boolean; badManager?: boolean; extraTerms?: string[]; failCandidateUpdate?: boolean; rounds?: Array<{ picks: string[]; reviews: Record<string, Review> }> } = {}) {
     const account = { id: 'acc', orgId: 'org', platform: 'google', enabled: true, isTest: true, externalId: CUSTOMER };
     const settings = { ...OrgSettingsSchema.parse({}), target_roas: 4 };
-    const fake = makeFakeDb({ account, settings, ...(opts.failDraft ? { failDraft: opts.failDraft } : {}) });
+    const fake = makeFakeDb({ account, settings, ...(opts.failDraft ? { failDraft: opts.failDraft } : {}), ...(opts.failCandidateUpdate ? { failCandidateUpdate: true } : {}) });
     fakeState.current = fake as unknown as typeof fakeState.current;
     const picks = opts.picks ?? ['budget-42-up', 'pause-7~99', 'neg-42-1'];
+    let optCalls = 0;
+    let mgrCalls = 0;
     const fetchTrace = (async (_url: string, init: { body: string }) => {
       const body = JSON.parse(init.body) as { input: string; text: { format: { name: string } } };
       const name = body.text.format.name;
       let answer: unknown;
       if (name === 'google_optimization') {
+        const roundPicks = opts.rounds ? opts.rounds[Math.min(optCalls, opts.rounds.length - 1)]!.picks : picks;
+        optCalls++;
         answer = opts.badOptimization
           ? { nope: true }
-          : { proposals: picks.map((id) => ({ candidate_id: id, reason: `เหตุผล ${id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 82 })) };
+          : { proposals: roundPicks.map((id) => ({ candidate_id: id, reason: `เหตุผล ${id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 82 })) };
+      } else if (name === 'google_manager_review' && opts.badManager) {
+        answer = { nope: true };
       } else if (name === 'google_manager_review') {
+        const reviews = opts.rounds ? opts.rounds[Math.min(mgrCalls, opts.rounds.length - 1)]!.reviews : opts.reviews;
+        mgrCalls++;
         const parsed = JSON.parse(body.input) as { proposals: Array<{ candidate: { candidate_id: string } }> };
-        answer = { reviews: parsed.proposals.map((p) => ({ candidate_id: p.candidate.candidate_id, verdict: opts.reviews?.[p.candidate.candidate_id]?.verdict ?? 'approve', confidence: 80, why: opts.reviews?.[p.candidate.candidate_id]?.why ?? 'ทดสอบ', revision_notes: '' })) };
+        answer = { reviews: parsed.proposals.map((p) => ({ candidate_id: p.candidate.candidate_id, verdict: reviews?.[p.candidate.candidate_id]?.verdict ?? 'approve', confidence: 80, why: reviews?.[p.candidate.candidate_id]?.why ?? 'ทดสอบ', revision_notes: '' })) };
       } else {
         answer = answerFor(name, body.input);
       }
@@ -253,6 +261,43 @@ describe('runAnalyzeGoogle', () => {
     expect(finalRun.droppedUnknown).toEqual([]);
     expect(traces).toHaveLength(log.inserts.filter((i) => i.table === 'candidates').length);
     for (const t of traces) expect(t.outcome).toBe('not_picked');
+  });
+
+  it('manager failure marks valid picks manager_rejected with the error', async () => {
+    const { traces, finalRun } = await runTrace({ badManager: true });
+    expect(finalRun.status).toBe('failed');
+    const rejected = traces.filter((t) => t.outcome === 'manager_rejected');
+    expect(rejected).toHaveLength(3);
+    for (const t of rejected) {
+      expect(String(t.outcomeReason)).toMatch(/^manager failed: /);
+      expect(String(t.outcomeReason).length).toBeLessThanOrEqual(200);
+      expect(t.aiReason).toEqual(expect.any(String));
+    }
+  });
+
+  it('trace write failure is logged and the run still completes with proposals', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const { outcome, finalRun } = await runTrace({ failCandidateUpdate: true });
+      expect(outcome).toMatchObject({ status: 'completed', proposals: 3 });
+      expect(finalRun.status).toBe('completed');
+      expect(logSpy.mock.calls.some((c) => String(c[0]).includes('analyze.trace_failed'))).toBe(true);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('revise in round 1 then approve in round 2 becomes a proposal; round-1-only approval ends not_picked', async () => {
+    const { traces, outcome } = await runTrace({
+      rounds: [
+        { picks: ['budget-42-up', 'pause-7~99'], reviews: { 'budget-42-up': { verdict: 'revise', why: 'ลดลง' } } },
+        { picks: ['budget-42-up'], reviews: {} },
+      ],
+    });
+    expect(outcome.proposals).toBe(1);
+    expect(traces.filter((t) => t.outcome === 'proposal')).toHaveLength(1);
+    expect(traces.filter((t) => t.outcome === 'approved' || t.outcome === 'manager_revise')).toHaveLength(0);
+    expect(traces.filter((t) => t.outcome === 'not_picked')).toHaveLength(traces.length - 1);
   });
 
   it('createProposalDraft never receives candidateKeys or errorLabel', async () => {
