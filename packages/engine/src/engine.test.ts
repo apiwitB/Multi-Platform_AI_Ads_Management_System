@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GoogleLive } from '@ads/shared';
 import { compareGoogle } from './rules/google-compare.js';
+import { estimateAiCostUsd } from './ai/cost.js';
 import { assertAllowed } from './policy/assert-allowed.js';
 
 const live = (over: Partial<GoogleLive> = {}): GoogleLive => ({ exists: true, ...over });
@@ -96,5 +97,14 @@ describe('assertAllowed', () => {
   it('refuses changes above 30%', () => {
     const r = assertAllowed(mut('campaignBudgets', [{ update: {}, updateMask: 'amount_micros' }]), { ...ctx, changePct: 45 });
     expect(r).toMatchObject({ ok: false, rule: 'MAX_CHANGE' });
+  });
+});
+
+describe('estimateAiCostUsd free models', () => {
+  it('prices listed free models at 0', () => {
+    expect(estimateAiCostUsd('qwen2.5:3b', 1000, 1000, ['qwen2.5:3b'])).toBe(0);
+  });
+  it('leaves unlisted unknown models unpriced', () => {
+    expect(estimateAiCostUsd('qwen2.5:3b', 1, 1)).toBeNull();
   });
 });

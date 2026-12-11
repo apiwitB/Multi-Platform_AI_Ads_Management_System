@@ -80,7 +80,7 @@ async function callAi<T>(
 ) {
   const { system, schemaName, jsonSchema, zod } = args.def;
   const model = args.stage === 'optimization' && deps.openai?.model ? deps.openai.model : args.model;
-  const cost = estimateAiCostUsd(model, 0, 0);
+  const cost = estimateAiCostUsd(model, 0, 0, deps.openai?.freeModels);
   const today = new Date(`${bangkokDay(0, deps.now?.() ?? new Date())}T00:00:00+07:00`);
   const spentRows = await withOrg(deps.db, args.orgId, (tx) => tx
     .select({ spent: sql<string>`coalesce(sum(${aiCalls.costUsd}), 0)` })
@@ -96,7 +96,7 @@ async function callAi<T>(
         stage: args.stage, model, system, user: args.user, schemaName, jsonSchema, zod,
         apiKey: deps.openai.apiKey, ...(deps.openai.baseUrl ? { baseUrl: deps.openai.baseUrl } : {}), ...(deps.openai.fetchImpl ? { fetchImpl: deps.openai.fetchImpl } : {}),
       });
-  const costUsd = estimateAiCostUsd(model, result.usage.inputTokens, result.usage.outputTokens);
+  const costUsd = estimateAiCostUsd(model, result.usage.inputTokens, result.usage.outputTokens, deps.openai?.freeModels);
   await withOrg(deps.db, args.orgId, (tx) => tx.insert(aiCalls).values({
     orgId: args.orgId, runId: args.runId, stage: args.stage, model,
     promptHash: createHash('sha256').update(system + args.user).digest('hex'),

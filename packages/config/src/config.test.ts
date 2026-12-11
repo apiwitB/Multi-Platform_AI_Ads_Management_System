@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadEnv } from './env.js';
+import { isLocalBaseUrl, loadEnv } from './env.js';
 import { OrgSettingsSchema } from './org-settings.js';
 import { BLOCKED_GOOGLE_CUSTOMER_IDS, GoogleAccountSchema } from './account-overrides.js';
 
@@ -16,6 +16,39 @@ describe('env', () => {
   });
   it('requires secrets in production', () => {
     expect(() => loadEnv({ ...base, APP_MODE: 'production' })).toThrow(/SESSION_SECRET/);
+  });
+});
+
+describe('tiktok env', () => {
+  it('parses TIKTOK_TEST_ADVERTISER_IDS with whitespace', () => {
+    const env = loadEnv({ ...base, TIKTOK_TEST_ADVERTISER_IDS: '7000000000000000001, 7000000000000000002' });
+    expect(env.TIKTOK_TEST_ADVERTISER_IDS).toEqual(['7000000000000000001', '7000000000000000002']);
+  });
+  it('defaults the allowlist, base, version and free models', () => {
+    const env = loadEnv({ ...base, TIKTOK_TEST_ADVERTISER_IDS: '' });
+    expect(env.TIKTOK_TEST_ADVERTISER_IDS).toEqual([]);
+    expect(env.TIKTOK_API_BASE).toBe('https://business-api.tiktok.com/open_api');
+    expect(env.TIKTOK_API_VERSION).toBe('v1.3');
+    expect(env.AI_FREE_MODELS).toEqual([]);
+  });
+  it('rejects a non-numeric advertiser id', () => {
+    expect(() => loadEnv({ ...base, TIKTOK_TEST_ADVERTISER_IDS: 'abc' })).toThrow(/TIKTOK_TEST_ADVERTISER_IDS/);
+  });
+  it('demo with TIKTOK_ACCESS_TOKEN and empty allowlist fails', () => {
+    expect(() => loadEnv({ ...base, APP_MODE: 'demo', TIKTOK_ACCESS_TOKEN: 't' })).toThrow(/TIKTOK_TEST_ADVERTISER_IDS is required in demo/);
+  });
+  it('parses AI_FREE_MODELS', () => {
+    expect(loadEnv({ ...base, AI_FREE_MODELS: 'qwen2.5:3b, llama3 ' }).AI_FREE_MODELS).toEqual(['qwen2.5:3b', 'llama3']);
+  });
+});
+
+describe('isLocalBaseUrl', () => {
+  it('accepts only localhost and 127.0.0.1', () => {
+    expect(isLocalBaseUrl('http://localhost:11434')).toBe(true);
+    expect(isLocalBaseUrl('http://127.0.0.1:4020')).toBe(true);
+    expect(isLocalBaseUrl('https://api.openai.com')).toBe(false);
+    expect(isLocalBaseUrl('not a url')).toBe(false);
+    expect(isLocalBaseUrl(undefined)).toBe(false);
   });
 });
 
