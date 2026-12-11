@@ -14,9 +14,13 @@ export interface TikTokClient {
   getAll(path: string, params: Record<string, unknown>): Promise<Record<string, unknown>[]>;
 }
 
+// TikTok `code` -> ErrorCode. UNVERIFIED against TikTok's error-code page: check it with a real token before relying on it
+// (docs/design/04 §6.1 first-real-token checklist). The numeric code is kept in the error detail either way.
 const AUTH_CODES = new Set([40001, 40002, 40105]);
 const RATE_CODES = new Set([40100, 40133]);
 const PAGE_SIZE = 1000;
+/** Safety cap for getAll: more pages than this means a paging bug or a runaway account, not real data. */
+const MAX_PAGES = 100;
 
 export function createTikTokClient(o: TikTokClientOptions): TikTokClient {
   const doFetch = o.fetchImpl ?? fetch;
@@ -46,7 +50,7 @@ export function createTikTokClient(o: TikTokClientOptions): TikTokClient {
     }
     const code = typeof body.code === 'number' ? body.code : -1;
     if (code !== 0) {
-      const detail = String(body.message ?? `TikTok error ${code}`);
+      const detail = `${code}: ${String(body.message ?? 'TikTok error')}`;
       if (AUTH_CODES.has(code)) throw new PlatformError('AUTH', 'tiktok', res.status, detail, false);
       if (RATE_CODES.has(code)) throw new PlatformError('RATE_LIMIT', 'tiktok', res.status, detail, true);
       throw new PlatformError('PLATFORM_REJECTED', 'tiktok', res.status, detail, false);
@@ -59,8 +63,10 @@ export function createTikTokClient(o: TikTokClientOptions): TikTokClient {
     let page = 1;
     let totalPage = 1;
     do {
+      if (page > MAX_PAGES) throw new PlatformError('PLATFORM_REJECTED', 'tiktok', null, `${path}: page limit exceeded (${MAX_PAGES} pages)`, false);
       const data = await get(path, { ...params, page, page_size: PAGE_SIZE });
       const list = Array.isArray(data.list) ? (data.list as Record<string, unknown>[]) : [];
+      if (list.length === 0) break;
       out.push(...list);
       const info = (data.page_info ?? {}) as { total_page?: unknown };
       totalPage = Number(info.total_page) || 1;

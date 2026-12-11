@@ -59,7 +59,7 @@ describe('TikTok client', () => {
     expect(err).toBeInstanceOf(PlatformError);
     expect((err as PlatformError).code).toBe('AUTH');
     expect((err as PlatformError).retriable).toBe(false);
-    expect((err as PlatformError).detail).toBe('bad token');
+    expect((err as PlatformError).detail).toBe('40001: bad token');
   });
 
   it('code 40100 throws RATE_LIMIT', async () => {
@@ -73,6 +73,7 @@ describe('TikTok client', () => {
     const { fetchImpl } = fake(() => ({ code: 40002 + 1000, message: 'nope' }));
     const err = (await mk(fetchImpl).get('x/', { advertiser_id: '1' }).catch((e: unknown) => e)) as PlatformError;
     expect(err.code).toBe('PLATFORM_REJECTED');
+    expect(err.detail).toBe('41002: nope');
   });
 
   it('walks pages until total_page', async () => {
@@ -84,6 +85,28 @@ describe('TikTok client', () => {
     expect(calls.length).toBe(3);
     expect(rows).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
     expect(calls[0]!.url.searchParams.get('page_size')).toBe('1000');
+  });
+
+  it('stops at an empty page even when total_page says more', async () => {
+    const { calls, fetchImpl } = fake((u) => {
+      const p = Number(u.searchParams.get('page'));
+      return ok(p === 1 ? [{ n: 1 }] : [], p, 5);
+    });
+    const rows = await mk(fetchImpl).getAll('campaign/get/', { advertiser_id: '1' });
+    expect(calls.length).toBe(2);
+    expect(rows).toEqual([{ n: 1 }]);
+  });
+
+  it('throws PLATFORM_REJECTED past 100 pages', async () => {
+    const { calls, fetchImpl } = fake((u) => {
+      const p = Number(u.searchParams.get('page'));
+      return ok([{ n: p }], p, 500);
+    });
+    const err = (await mk(fetchImpl).getAll('campaign/get/', { advertiser_id: '1' }).catch((e: unknown) => e)) as PlatformError;
+    expect(err).toBeInstanceOf(PlatformError);
+    expect(err.code).toBe('PLATFORM_REJECTED');
+    expect(err.detail).toMatch(/page limit exceeded/);
+    expect(calls.length).toBe(100);
   });
 });
 
