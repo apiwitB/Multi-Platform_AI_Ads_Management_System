@@ -5,6 +5,7 @@
 //   1. Upgraded Smart+ (upgradedSmartPlus) is judged like a manual ad group/campaign; legacy Smart+ stays protected.
 //   2. budget_auto_adjust_strategy other than UNSET/empty is protected: "TikTok ปรับงบเองอยู่ (…)".
 //   3. BUDGET_MODE_DYNAMIC_DAILY_BUDGET never gets a budget candidate (only BUDGET_MODE_DAY does) but may still be paused.
+//   4. Pause also needs spend > 0, so tiktok_pause_min_spend = 0 cannot make an idle ad group a pause candidate.
 import type { ProtectedItem } from './validate-ai.js';
 
 // Structural copies of @ads/clients TikTokCampaign / TikTokAdGroup / TikTokAdGroupDay (engine must not import clients).
@@ -224,7 +225,8 @@ export function buildTikTokCandidates(input: TikTokCandidatesInput, rules: TikTo
       protectedList.push({ level: 'adgroup', target_id: id, target_name: g.adgroupName, campaign_name: camp.campaignName ?? '', reason: why });
       continue;
     }
-    if (k.spend >= minSpend && k.results === 0) {
+    // spend > 0: intentional change 4 (legacy paused idle ad groups when the min spend was 0).
+    if (k.spend > 0 && k.spend >= minSpend && k.results === 0) {
       if ((activeIn.get(camp.campaignId) ?? 0) >= 2) {
         candidates.push({
           candidate_id: 'pause-' + id, kind: 'tiktok_pause_adgroup', level: 'adgroup', target_id: id, target_name: g.adgroupName,

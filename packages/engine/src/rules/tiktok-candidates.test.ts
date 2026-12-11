@@ -89,6 +89,12 @@ describe('buildTikTokCandidates: edge cases', () => {
     expect(g?.current).toEqual({ spend: 0, impressions: 0, clicks: 0, results: 0, value: 0, cpa: null, roas: 0, ctr_pct: 0, days_with_spend: 0 });
   });
 
+  it('pause needs spend > 0: tiktok_pause_min_spend 0 does not pause an idle ad group', () => {
+    const out = run([camp()], [group('busy'), group('idle'), group('other')], [...days('busy', ZERO), ...days('other', GOOD)], { ...rules, pauseMinSpend: 0 });
+    expect(ids(out)).toContain('pause-busy');
+    expect(ids(out)).not.toContain('pause-idle');
+  });
+
   it('budget 0 (CBO ad group) gives no ad group budget candidate', () => {
     const out = run([camp()], [group('g', { budget: 0 })], days('g', GOOD));
     expect(out.candidates).toEqual([]);

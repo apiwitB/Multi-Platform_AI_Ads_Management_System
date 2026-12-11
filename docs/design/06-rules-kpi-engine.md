@@ -62,6 +62,7 @@
   1. Upgraded Smart+ (`upgradedSmartPlus`) ใช้กฎเดียวกับ manual ทั้งระดับ ad group และแคมเปญ (legacy ข้ามทุกตัวที่ `is_smart_performance_campaign = true`)
   2. `budget_auto_adjust_strategy` ไม่ใช่ `UNSET`/ว่าง → protected "TikTok ปรับงบเองอยู่ (…)" (ad group: ไม่เสนออะไรเลยรวม pause; แคมเปญ: ไม่เสนอปรับงบแคมเปญ)
   3. `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` ไม่เสนอปรับงบ (เสนอเฉพาะ `BUDGET_MODE_DAY`) แต่ยังเสนอ pause ได้ · ข้อนี้ legacy ก็ทำแบบนี้อยู่แล้ว เขียน test ไว้กันถอย
+  4. เสนอ pause ต้องมี `spend > 0` ด้วย (นอกจาก `spend >= tiktok_pause_min_spend` และผลลัพธ์ 0) · legacy ไม่เช็ก ถ้าตั้ง `tiktok_pause_min_spend = 0` ad group ที่ไม่ได้ใช้เงินเลยจะกลายเป็น candidate หยุด · oracle test ไม่กระทบเพราะ fixture ใช้ min spend มากกว่า 0
 - **ไม่เปลี่ยน:** legacy Smart+ (`is_smart_performance_campaign = true` ที่ไม่ใช่ upgraded) ยังห้ามแตะ · ad group ที่ protected ยังนับเป็น "ตัวเปิด" ในแคมเปญตอนเช็ค pause (เหมือน legacy)
 - ตัดออกจากฟังก์ชัน pure: cycle gate (`tiktok_cycle_days`) และเช็ค API error ให้ worker ทำ · คืนค่าเสมอ (legacy คืน `[]` เมื่อไม่มี candidate)
 
