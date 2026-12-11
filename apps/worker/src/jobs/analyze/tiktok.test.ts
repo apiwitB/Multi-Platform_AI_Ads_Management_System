@@ -34,25 +34,36 @@ const CAMPAIGNS = [
   { campaign_id: 'c-manual', campaign_name: 'Manual A', operation_status: 'ENABLE', budget_mode: 'BUDGET_MODE_INFINITE', budget: '0.00', smart: false },
   { campaign_id: 'c-smart', campaign_name: 'Smart+ B', operation_status: 'ENABLE', budget_mode: 'BUDGET_MODE_INFINITE', budget: '0.00', smart: true },
 ];
-const AD_GROUPS = [
+interface FakeAdGroup {
+  adgroup_id: string; adgroup_name: string; campaign_id: string; budget: string; budget_auto_adjust_strategy?: string;
+  smart: boolean; spend: number; conversions: number; value: number;
+  /** Created (and last edited) this many days ago; no report rows before that. Default 60 (edited 30). */
+  ageDays?: number;
+  /** Rows on or before this day offset use these numbers instead. */
+  early?: { until: number; spend: number; conversions: number; value: number };
+}
+const AD_GROUPS: FakeAdGroup[] = [
   { adgroup_id: 'ag-good', adgroup_name: 'Good group', campaign_id: 'c-manual', budget: '1000.00', smart: false, spend: 200, conversions: 4, value: 1600 },
   { adgroup_id: 'ag-bad', adgroup_name: 'Bad group', campaign_id: 'c-manual', budget: '800.00', smart: false, spend: 300, conversions: 0, value: 0 },
   { adgroup_id: 'ag-scale', adgroup_name: 'Scale group', campaign_id: 'c-smart', budget: '1500.00', budget_auto_adjust_strategy: 'SCALE_BUDGET', smart: true, spend: 200, conversions: 4, value: 1600 },
 ];
 const stamp = (offset: number) => `${bangkokDay(offset, NOW)} 00:00:00`;
 
-function cannedData(path: string, params: Record<string, unknown>, adGroups: typeof AD_GROUPS): Record<string, unknown> {
+function cannedData(path: string, params: Record<string, unknown>, adGroups: FakeAdGroup[]): Record<string, unknown> {
   const smart = path.startsWith('smart_plus/');
   let list: unknown[];
   if (path === 'report/integrated/get/') {
     const days = daysBetween(String(params.start_date), String(params.end_date));
-    list = adGroups.flatMap((g) => days.map((day) => ({
-      dimensions: { adgroup_id: g.adgroup_id, stat_time_day: `${day} 00:00:00` },
-      metrics: {
-        spend: g.spend.toFixed(2), impressions: '2000', clicks: '40', conversion: String(g.conversions), total_complete_payment_rate: g.value.toFixed(2),
-        campaign_id: g.campaign_id, campaign_name: CAMPAIGNS.find((c) => c.campaign_id === g.campaign_id)!.campaign_name, adgroup_name: g.adgroup_name,
-      },
-    })));
+    list = adGroups.flatMap((g) => days.filter((day) => day >= bangkokDay(-(g.ageDays ?? 60), NOW)).map((day) => {
+      const m = g.early && day <= bangkokDay(g.early.until, NOW) ? g.early : g;
+      return {
+        dimensions: { adgroup_id: g.adgroup_id, stat_time_day: `${day} 00:00:00` },
+        metrics: {
+          spend: m.spend.toFixed(2), impressions: '2000', clicks: '40', conversion: String(m.conversions), total_complete_payment_rate: m.value.toFixed(2),
+          campaign_id: g.campaign_id, campaign_name: CAMPAIGNS.find((c) => c.campaign_id === g.campaign_id)!.campaign_name, adgroup_name: g.adgroup_name,
+        },
+      };
+    }));
   } else if (path.endsWith('campaign/get/')) {
     list = CAMPAIGNS.filter((c) => c.smart === smart).map((c) => ({ campaign_id: c.campaign_id, campaign_name: c.campaign_name, operation_status: c.operation_status, budget_mode: c.budget_mode, budget: c.budget, create_time: stamp(-60), modify_time: stamp(-30) }));
   } else {
@@ -62,14 +73,14 @@ function cannedData(path: string, params: Record<string, unknown>, adGroups: typ
       .map((g) => ({
         adgroup_id: g.adgroup_id, adgroup_name: g.adgroup_name, campaign_id: g.campaign_id, operation_status: 'ENABLE', secondary_status: 'ADGROUP_STATUS_DELIVERY_OK',
         budget_mode: 'BUDGET_MODE_DAY', budget: g.budget, ...(g.budget_auto_adjust_strategy ? { budget_auto_adjust_strategy: g.budget_auto_adjust_strategy } : {}),
-        create_time: stamp(-60), modify_time: stamp(-30),
+        create_time: stamp(-(g.ageDays ?? 60)), modify_time: stamp(g.ageDays ? -g.ageDays : -30),
       }));
   }
   return { list, page_info: { page: 1, page_size: 1000, total_number: list.length, total_page: 1 } };
 }
 
 /** Fake read-only client: canned `{ code, data }` per path; a non-zero code throws like the real client. */
-function fakeTikTok(opts: { code?: number; adGroups?: typeof AD_GROUPS } = {}): TikTokClient & { calls: string[] } {
+function fakeTikTok(opts: { code?: number; adGroups?: FakeAdGroup[] } = {}): TikTokClient & { calls: string[] } {
   const calls: string[] = [];
   const get = async (path: string, params: Record<string, unknown>): Promise<Record<string, unknown>> => {
     calls.push(path);
@@ -154,8 +165,10 @@ describe('runAnalyzeTikTok', () => {
   it('upserts ad-group rows with entity_level adgroup', async () => {
     const { log } = await run();
     const rows = log.inserts.filter((i) => i.table === 'daily_metrics').map((i) => i.values as Record<string, unknown>);
-    // 3 ad groups x D-16..D-1 (16 days).
-    expect(rows).toHaveLength(3 * 16);
+    // 3 ad groups x D-30..D-1 (30 days: the learning check counts 30-day results).
+    expect(rows).toHaveLength(3 * 30);
+    const dates = rows.map((r) => String(r.date)).sort();
+    expect([dates[0], dates.at(-1)]).toEqual([bangkokDay(-30, NOW), bangkokDay(-1, NOW)]);
     const good = rows.find((r) => r.entityExternalId === 'ag-good' && r.date === bangkokDay(-5, NOW))!;
     expect(good).toMatchObject({
       orgId: 'org', adAccountId: 'acc', platform: 'tiktok', entityLevel: 'adgroup', parentExternalId: 'c-manual', entityName: 'Good group',
@@ -196,6 +209,19 @@ describe('runAnalyzeTikTok', () => {
     expect(picks).not.toContain('budget-ag-scale-up');
     expect(picks.sort()).toEqual(['budget-ag-good-up', 'pause-ag-bad']);
     expect(finalRun.picksRejected).toBe(1);
+  });
+
+  it('learning check counts results from the 30-day report, not only the 16-day window', async () => {
+    // 20 days old: 4 days x 15 = 60 results on D-20..D-17 (>= tiktok_learning_conversions 50), nothing since.
+    // Counting only D-16..D-1 would give 0 results and protect it as "maybe still learning".
+    const young: FakeAdGroup = {
+      adgroup_id: 'ag-young', adgroup_name: 'Young group', campaign_id: 'c-manual', budget: '500.00', smart: false,
+      spend: 0, conversions: 0, value: 0, ageDays: 20, early: { until: -17, spend: 100, conversions: 15, value: 900 },
+    };
+    const { finalRun } = await run({ tiktok: fakeTikTok({ adGroups: [...AD_GROUPS, young] }) });
+    const prot = finalRun.protected as Array<{ target_id: string; reason: string }>;
+    expect(prot.find((p) => p.target_id === 'ag-young')).toBeUndefined();
+    expect(prot.map((p) => p.target_id)).toContain('ag-scale');
   });
 
   it('zero candidates -> completed with skip_reason no_candidates', async () => {

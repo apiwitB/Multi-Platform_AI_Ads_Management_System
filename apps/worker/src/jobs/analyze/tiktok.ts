@@ -35,15 +35,17 @@ export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced> = {
     return null;
   },
 
-  // 1-2. Sync: campaigns, ad groups, ad-group daily (D-16..D-1); store ad-group daily (upsert).
+  // 1-2. Sync: campaigns, ad groups, ad-group daily; store ad-group daily (upsert).
+  // The report spans D-30..D-1 (not ctx.window.syncFrom = D-16) because the learning check counts 30-day results,
+  // as legacy "TikTok Fetch Report 30 Days" did. Same clock as the pipeline's window.
   async sync(ctx) {
     const tiktok = ctx.deps.tiktok!;
     const advertiserId = ctx.account.externalId;
-    const { syncFrom, syncTo } = ctx.window;
+    const reportFrom = bangkokDay(-30, ctx.deps.now?.() ?? new Date());
     const { tiktok_result_metric: result, tiktok_value_metric: value } = ctx.settings;
     const campaigns = await fetchTikTokCampaigns(tiktok, advertiserId);
     const adGroups = await fetchTikTokAdGroups(tiktok, advertiserId, campaigns.map((c) => c.campaignId));
-    const days = await fetchTikTokAdGroupDaily(tiktok, advertiserId, syncFrom, syncTo, { result, value });
+    const days = await fetchTikTokAdGroupDaily(tiktok, advertiserId, reportFrom, ctx.window.syncTo, { result, value });
     await withOrg(ctx.deps.db, ctx.orgId, (tx) => upsertTikTokDaily(tx, ctx.orgId, ctx.account.id, days, adGroups));
     return { campaigns, adGroups, days };
   },
