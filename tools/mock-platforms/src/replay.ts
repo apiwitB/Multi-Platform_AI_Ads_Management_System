@@ -7,17 +7,33 @@ import { join } from 'node:path';
 
 export const REPLAY_CUSTOMER = '9990000097';
 /**
- * keywords.txt and Search-Terms.txt are totals over ONE period (no date segment): the last 30 days of the export.
- * They are only returned for a query over a range of that length, so no other range is shown with the wrong numbers.
+ * keywords.txt and Search-Terms.txt may be exported two ways:
+ * - with `segments.date` (one row per day): any range works, rows are filtered to the query's dates;
+ * - as totals over ONE period (no date): only a query over a range of that length gets them (default 30 days),
+ *   so no other range is shown with the wrong numbers.
  */
 export const REPLAY_PERIOD_DAYS = Number(process.env.MOCK_GOOGLE_REPLAY_PERIOD_DAYS ?? 30);
-const spanDays = (q: string): number | null => {
-  const m = q.match(/BETWEEN '([^']+)' AND '([^']+)'/);
-  if (!m) return null;
-  return Math.round((Date.parse(`${m[2]}T00:00:00Z`) - Date.parse(`${m[1]}T00:00:00Z`)) / 86_400_000) + 1;
-};
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const dateRange = (q: string): [string, string] | null => {
+  const m = q.match(/BETWEEN '([^']+)' AND '([^']+)'/);
+  return m ? [m[1]!, m[2]!] : null;
+};
+export const spanDays = (q: string): number | null => {
+  const r = dateRange(q);
+  return r ? Math.round((Date.parse(`${r[1]}T00:00:00Z`) - Date.parse(`${r[0]}T00:00:00Z`)) / 86_400_000) + 1 : null;
+};
+
+/** Rows for a ranged query: filter by date when the export has it, else the single-period rule above. */
+export function rowsForRange(rows: Row[], q: string): Row[] {
+  const r = dateRange(q);
+  if (rows.some((x) => x.segments?.date)) {
+    if (!r) return [];
+    return rows.filter((x) => x.segments?.date >= r[0] && x.segments?.date <= r[1]);
+  }
+  return spanDays(q) === REPLAY_PERIOD_DAYS ? rows : [];
+}
 interface Replay { daily: Row[]; campaigns: Row[]; keywords: Row[]; searchTerms: Row[]; negatives: Row[] }
 
 const FILES = {
@@ -98,18 +114,22 @@ export function replaySearch(r: Replay, q: string): Row[] {
     const id = idIn(q, 'campaign.id');
     return r.campaigns.filter((c) => String(c.campaign.id) === id).map(withBudget);
   }
-  if (q.includes('FROM keyword_view')) return spanDays(q) === REPLAY_PERIOD_DAYS ? r.keywords : [];
+  if (q.includes('FROM keyword_view')) return rowsForRange(r.keywords, q);
   if (q.includes('FROM ad_group_criterion WHERE ad_group.id')) {
     const ag = idIn(q, 'ad_group.id');
     const crit = idIn(q, 'ad_group_criterion.criterion_id');
     const bidding = (cid: string) => meta(r).get(cid)?.campaign.biddingStrategyType ?? '';
-    return r.keywords
-      .filter((k) => String(k.adGroup.id) === ag && (!crit || String(k.adGroupCriterion.criterionId) === crit))
-      .map((k) => ({ ...k, campaign: { ...k.campaign, biddingStrategyType: bidding(String(k.campaign.id)) } }));
+    // A date-segmented export repeats each keyword per day: the live read wants one row per criterion.
+    const one = new Map<string, Row>();
+    for (const k of r.keywords) {
+      if (String(k.adGroup.id) !== ag || (crit && String(k.adGroupCriterion.criterionId) !== crit)) continue;
+      one.set(String(k.adGroupCriterion.criterionId), k);
+    }
+    return [...one.values()].map((k) => ({ ...k, campaign: { ...k.campaign, biddingStrategyType: bidding(String(k.campaign.id)) } }));
   }
   // Budget Guard asks for today's terms only; the export has no daily split, so none.
   if (q.includes('FROM search_term_view WHERE segments.date =')) return [];
-  if (q.includes('FROM search_term_view')) return spanDays(q) === REPLAY_PERIOD_DAYS ? r.searchTerms : [];
+  if (q.includes('FROM search_term_view')) return rowsForRange(r.searchTerms, q);
   if (q.includes('FROM campaign_criterion')) {
     const id = idIn(q, 'campaign.id');
     return r.negatives.filter((n) => String(n.campaign.id) === id);
