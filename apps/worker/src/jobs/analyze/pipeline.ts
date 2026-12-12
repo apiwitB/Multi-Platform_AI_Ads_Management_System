@@ -268,6 +268,10 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
       orgId: args.orgId, runId: run.id, settings, stage: 'optimization', model: settings.ai_models.optimization, user: optimizationText, def: adapter.stages.optimization,
     });
     if (!optimized.ok) {
+      // Picks approved in an earlier round were never turned into proposals: say so instead of showing a bare "approved".
+      for (const e of committed.entries.values()) {
+        if (e.outcome === 'approved') e.outcomeReason = `run failed: ${optimized.error}`.slice(0, 200);
+      }
       await writeTrace(ctx, committed, log);
       await finish('failed', { candidatesCount: cands.length, findings: analysis.findings, protected: prot, droppedUnknown: committed.droppedUnknown, error: `AI optimization failed: ${optimized.error}`.slice(0, 500) });
       return { runId: run.id, status: 'failed', detail: 'ai_failed', proposals: 0 };

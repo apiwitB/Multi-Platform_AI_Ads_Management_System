@@ -14,9 +14,9 @@ export interface FakeDbOptions {
   account: Record<string, unknown>;
   settings: Record<string, unknown>;
   recentRuns?: unknown[];
-  /** Make `createProposalDraft` throw for matching drafts. */
   /** Make every update to the `candidates` table throw. */
   failCandidateUpdate?: boolean;
+  /** Make `createProposalDraft` throw for matching drafts. */
   failDraft?: (draft: Record<string, unknown>) => boolean;
 }
 

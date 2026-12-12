@@ -94,9 +94,11 @@ it (`{ raw: "..." }`), else null.
   - per `platform` × `change_type`: AI proposals (`source='ai'`) counted by status (every `PROPOSAL_STATUSES`
     value, grouped as in "Settled" §1), and measured outcomes by verdict (improved/neutral/worse/insufficient), taking day 14 when it
     exists else day 7.
-  - totals row; list of the latest 20 measured proposals (id, label, change type, verdict, delta).
-- `GET /api/v1/proposals/:id` adds `track_record: { change_type, platform, measured, improved, neutral, worse }` for the
-  same change type + platform, excluding this proposal.
+  - totals row; list of the latest 20 measured proposals (proposalId, targetLabel, platform, changeType, verdict,
+    dayOffset, `confounded`, measuredAt; no `delta`).
+- `GET /api/v1/proposals/:id` adds `track_record` (null for non-AI proposals): the full group totals (`total`,
+  `statuses`, `applied`, `measured`, `improved`, `neutral`, `worse`, `insufficient`, `confounded`, `undone`,
+  `improvedPct`, `worsePct`) for the same change type + platform, excluding this proposal.
 
 ### Web
 

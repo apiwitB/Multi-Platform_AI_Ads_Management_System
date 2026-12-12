@@ -193,7 +193,7 @@ describe('runAnalyzeGoogle', () => {
 
   // Decision trace: one candidates update per candidate, written before the run is finished.
   type Review = { verdict: string; why: string };
-  async function runTrace(opts: { picks?: string[]; reviews?: Record<string, Review>; failDraft?: (d: Record<string, unknown>) => boolean; badOptimization?: boolean; badManager?: boolean; extraTerms?: string[]; failCandidateUpdate?: boolean; rounds?: Array<{ picks: string[]; reviews: Record<string, Review> }> } = {}) {
+  async function runTrace(opts: { picks?: string[]; reviews?: Record<string, Review>; failDraft?: (d: Record<string, unknown>) => boolean; badOptimization?: boolean; badOptimizationFromCall?: number; badManager?: boolean; extraTerms?: string[]; failCandidateUpdate?: boolean; rounds?: Array<{ picks: string[]; reviews: Record<string, Review> }> } = {}) {
     const account = { id: 'acc', orgId: 'org', platform: 'google', enabled: true, isTest: true, externalId: CUSTOMER };
     const settings = { ...OrgSettingsSchema.parse({}), target_roas: 4 };
     const fake = makeFakeDb({ account, settings, ...(opts.failDraft ? { failDraft: opts.failDraft } : {}), ...(opts.failCandidateUpdate ? { failCandidateUpdate: true } : {}) });
@@ -207,8 +207,9 @@ describe('runAnalyzeGoogle', () => {
       let answer: unknown;
       if (name === 'google_optimization') {
         const roundPicks = opts.rounds ? opts.rounds[Math.min(optCalls, opts.rounds.length - 1)]!.picks : picks;
+        const failNow = opts.badOptimization || (opts.badOptimizationFromCall !== undefined && optCalls >= opts.badOptimizationFromCall);
         optCalls++;
-        answer = opts.badOptimization
+        answer = failNow
           ? { nope: true }
           : { proposals: roundPicks.map((id) => ({ candidate_id: id, reason: `เหตุผล ${id}`, expected_impact: 'ทดสอบ', risk: 'ต่ำ', confidence: 82 })) };
       } else if (name === 'google_manager_review' && opts.badManager) {
@@ -298,6 +299,20 @@ describe('runAnalyzeGoogle', () => {
     expect(traces.filter((t) => t.outcome === 'proposal')).toHaveLength(1);
     expect(traces.filter((t) => t.outcome === 'approved' || t.outcome === 'manager_revise')).toHaveLength(0);
     expect(traces.filter((t) => t.outcome === 'not_picked')).toHaveLength(traces.length - 1);
+  });
+
+  it('later-round optimization failure labels earlier approved picks as run failed', async () => {
+    const { traces, finalRun, outcome } = await runTrace({
+      badOptimizationFromCall: 1,
+      rounds: [{ picks: ['budget-42-up', 'pause-7~99'], reviews: { 'budget-42-up': { verdict: 'revise', why: 'ลดลง' } } }],
+    });
+    expect(outcome.status).toBe('failed');
+    expect(finalRun.status).toBe('failed');
+    const approved = traces.filter((t) => t.outcome === 'approved');
+    expect(approved).toHaveLength(1);
+    expect(String(approved[0]!.outcomeReason)).toMatch(/^run failed: /);
+    expect(String(approved[0]!.outcomeReason).length).toBeLessThanOrEqual(200);
+    expect(traces.filter((t) => t.outcome === 'proposal')).toHaveLength(0);
   });
 
   it('createProposalDraft never receives candidateKeys or errorLabel', async () => {

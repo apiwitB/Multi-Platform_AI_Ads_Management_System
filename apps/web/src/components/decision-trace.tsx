@@ -34,7 +34,7 @@ function FunnelRow({ funnel }: { funnel: Funnel }) {
 export function DecisionTrace({ funnel, candidates }: { funnel: Funnel; candidates: TraceCandidate[] }) {
   return <Card className="mt-5">
     <h2 className="font-semibold">เส้นทางการตัดสินใจ</h2>
-    {!funnel.hasTrace ? <p className="mt-3 text-sm text-faint">ไม่มีข้อมูลเส้นทาง (run ก่อนเปิดฟีเจอร์นี้)</p> : <>
+    {candidates.length === 0 ? <p className="mt-3 text-sm text-faint">run นี้ไม่มี candidate</p> : !funnel.hasTrace ? <p className="mt-3 text-sm text-faint">ไม่มีข้อมูลเส้นทาง (run ก่อนเปิดฟีเจอร์นี้)</p> : <>
       <FunnelRow funnel={funnel} />
       <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm">
         <thead className="border-b border-line bg-subtle text-xs text-muted"><tr><th className="px-3 py-2">Candidate</th><th className="px-3 py-2">ชนิด</th><th className="px-3 py-2">ผล</th><th className="px-3 py-2">เหตุผล</th><th className="px-3 py-2">มั่นใจ</th><th className="px-3 py-2">คำขอปรับ</th></tr></thead>
