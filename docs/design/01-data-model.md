@@ -52,14 +52,14 @@ outbox_status:     pending | sending | sent | dead
 | ตาราง | คอลัมน์ |
 |---|---|
 | `sync_runs` | id, org_id, ad_account_id, platform, kind (daily/guard/backfill), range_start, range_end, status, rows jsonb (นับต่อประเภท), source_checks jsonb (`{ga4:{ok,problem}, gsc:…, gtm:…}`), error, started_at, finished_at |
-| `analysis_runs` | id, org_id, ad_account_id, platform, trigger (schedule/force/chat), forced_by, window_from, window_to, prev_from, prev_to, status, skip_reason (not_due/sources_missing/not_enough_data/no_candidates/kill_switch/api_error), candidates_count, proposals_valid, proposals_invalid, cards_created, auto_applied, ai_cost_usd, started_at, finished_at |
+| `analysis_runs` | id, org_id, ad_account_id, platform, trigger (schedule/force/chat), forced_by, window_from, window_to, prev_from, prev_to, status, skip_reason (not_due/sources_missing/not_enough_data/no_candidates/kill_switch/api_error), candidates_count, proposals_valid, proposals_invalid, dropped_unknown (candidate_id ที่ AI อ้างแต่ไม่มีจริง), cards_created, auto_applied, ai_cost_usd, started_at, finished_at |
 | `cycle_state` | org_id, ad_account_id, last_cycle_date — แทน `$getWorkflowStaticData().last_cycle` (บันทึกหลังอ่านแหล่งครบเท่านั้น) |
 
 ## 5. วิเคราะห์
 | ตาราง | คอลัมน์ |
 |---|---|
 | `kpi_snapshots` | id, org_id, run_id, level, entity_id, window (current/previous), metrics jsonb (spend, clicks, conv, cpa, roas, ctr, cpc, days_with_data…), cross_check jsonb (ga4 diff, session ratio, gtm, pacing, stop_kind, flags), budget_eligible bool |
-| `candidates` | id, org_id, run_id, candidate_key (`pause-<id>`, `budget-<id>-up`, `neg-<campaign>`…), kind, change_type, entity_level, entity_external_id, numbers jsonb (before, proposed, change_pct, metrics), evidence jsonb, why, protected bool, protected_reason |
+| `candidates` | id, org_id, run_id, candidate_key (`pause-<id>`, `budget-<id>-up`, `neg-<campaign>`…), kind, change_type, entity_level, entity_external_id, numbers jsonb (before, proposed, change_pct, metrics), evidence jsonb, why, protected bool, protected_reason, outcome (`not_picked`/`dropped_by_code`/`manager_rejected`/`manager_revise`/`approved`/`proposal`; รอบสุดท้ายชนะ), outcome_reason, ai_reason, ai_confidence, manager_verdict, manager_confidence, manager_why, proposal_id? (เขียนแบบ best-effort ท้ายรัน; run เก่าไม่มี trace) |
 | `ai_calls` | id, org_id, run_id, proposal_id?, stage, platform, model, prompt_name, prompt_hash, attempt, input jsonb, output jsonb, schema_ok, error, input_tokens, output_tokens, cached_tokens, cost_usd numeric(10,6), latency_ms, created_at |
 
 ## 6. คำขอปรับ (รายละเอียดใน 02)

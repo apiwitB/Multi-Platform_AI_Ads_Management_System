@@ -3,7 +3,7 @@
 Next.js 16 App Router + React 19 + Tailwind 4 · ภาษาไทยเป็นหลัก · ดึงข้อมูลผ่าน server components เรียก `apps/api` (forward cookie) · กราฟใช้ไลบรารีเดียวทั้งแอป (เช่น Recharts) · ตาราง: TanStack Table
 
 ## Layout
-Sidebar: Dashboard · คำขอปรับ · ประวัติการรัน · บัญชี/แคมเปญ · การเชื่อมต่อ · ตั้งค่า · Audit · ค่าใช้ AI · ผู้ใช้
+Sidebar: Dashboard · คำขอปรับ · ประวัติการรัน · บัญชี/แคมเปญ · การเชื่อมต่อ · ตั้งค่า · Audit · ค่าใช้ AI · ผลงาน AI · ผู้ใช้
 Top bar: เลือกช่วงวันที่, แพลตฟอร์ม, **ป้ายสถานะ Kill switch** (แดงเมื่อเปิด, เห็นทุกหน้า), ป้าย DEMO เมื่อ `APP_MODE=demo`
 
 ## หน้าจอ
@@ -48,6 +48,14 @@ API: `/dashboard/summary`, `/metrics`, `/proposals?status=pending`
 
 ### 9. ผู้ใช้ `/users` (owner)
 เพิ่ม/ปิดผู้ใช้, เปลี่ยน role, reset รหัส
+
+### 10. ผลงาน AI `/insights/ai`
+ดูอย่างเดียว ตัวเลขทุกตัวคำนวณจากแถวจริง (กฎ 6) และต้องมีจำนวนกำกับ (เช่น 6/8)
+- กลุ่มสถานะของคำขอ AI: รอ (`draft`,`pending`) · อนุมัติ/กำลังทำ (`approved`,`executing`) · applied · ไม่ได้ apply (`rejected`,`expired`,`cancelled`,`stale`,`failed`) · ทุกสถานะแสดงจำนวนของตัวเอง ไม่ซ่อน
+- `measured` = applied ที่มีผลวัดอย่างน้อย 1 ครั้ง (ใช้วันที่ 14 ถ้ามี ไม่งั้นวันที่ 7) · % ดีขึ้น/เท่าเดิม/แย่ลง ใช้เฉพาะที่มี verdict เป็นตัวหาร (`insufficient` แยกนับ) · ถ้ามี verdict < 3 รายการ แสดงจำนวนเท่านั้น ไม่แสดง %
+- ผลวัดที่ `delta.confounded` ยังนับตาม verdict และมีจำนวน/เครื่องหมายแยก ("มีการเปลี่ยนอื่นทับช่วงวัด") · applied ที่ถูก undo (`undo_of`) นับแยกและยังเก็บผลวัด
+- `days` กรองตาม `created_at` ของ proposal (ค่าเริ่มต้น 90) · บรรทัดประวัติในหน้า proposal detail ใช้ทุกช่วงเวลา
+- หน้า run detail มีการ์ด "เส้นทางการตัดสินใจ" (funnel + outcome ต่อ candidate) และปุ่ม "ดูคำตอบ" ของแต่ละ AI stage
 
 ## UX rules
 - ตัวเลขเงินแสดง `฿1,234` (สกุลเงินตามบัญชี), วันที่ไทย `7 ธ.ค. 69 06:00`

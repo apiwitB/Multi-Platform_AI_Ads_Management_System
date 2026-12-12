@@ -47,6 +47,8 @@ runStage<T>({
 - ก่อนเรียก: เช็คงบ AI ต่อวัน (`AI_DAILY_BUDGET_USD`) เกิน → `{ok:false, error:'AI_BUDGET_EXCEEDED'}` และ run skipped
 - ตัด input ให้อยู่ในขนาด (top N ตาม spend: candidates ≤ 40, groups ≤ 30, protected ≤ 30 ตามที่ v6 ทำ)
 - บันทึก `ai_calls` ทุก attempt: prompt_hash = sha256(system+user template), tokens, cost (ตารางราคาต่อโมเดลใน config)
+- `ai_calls.output` เก็บคำตอบที่ parse แล้ว (schema ไม่ผ่าน = `{raw}` ถ้ามี) ไม่เก็บ prompt · เกิน 64 KB เก็บ `{truncated:true, preview}` (preview 2,000 ตัวอักษรแรก)
+- Decision trace: ท้ายรัน pipeline เขียน `candidates.outcome` ต่อ candidate (ดู 01 §4) ทั้ง Google/TikTok · ถ้ารอบ revise ถัดมาไม่เลือกอะไรที่ valid จะคง `approved` ของรอบก่อน · manager ไม่ตอบ/ตอบซ้ำ = `manager_rejected` ("manager ไม่ได้ตอบรายการนี้") · id ที่ไม่มีจริงนับใน `analysis_runs.dropped_unknown`
 - หลังได้ผล: Zod parse อีกชั้น (refine: ห้ามมีตัวเลขในเหตุผลที่ไม่อยู่ใน evidence — **ตรวจแบบเตือน** ไม่ทิ้ง ในเฟสแรก)
 
 ## 4. Prompts และ Schemas

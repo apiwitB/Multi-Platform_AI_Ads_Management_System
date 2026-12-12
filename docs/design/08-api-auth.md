@@ -41,9 +41,10 @@ DTO/validation ใช้ Zod schema จาก `@ads/config`/`@ads/shared` (ไ�
 | GET | `/campaigns?account&platform&q` | viewer | + KPI ช่วงล่าสุด |
 | GET | `/metrics?level&entity&from&to` | viewer | time series |
 | GET | `/proposals?status&platform&account&from&to&cursor` | viewer | |
-| GET | `/proposals/:id` | viewer | + events, platform_calls, measurements, ai review |
+| GET | `/proposals/:id` | viewer | + events, platform_calls, measurements, ai review, `track_record` (change_type + platform เดียวกัน ไม่รวมตัวเอง ทุกช่วงเวลา) |
 | POST | `/proposals/:id/cancel` | operator | pending → cancelled + การ์ด update |
-| GET | `/runs?type=sync|analysis&platform&cursor` · `/runs/:id` | viewer | + candidates, ai_calls, เหตุผลที่ข้าม |
+| GET | `/runs?type=sync|analysis&platform&cursor` · `/runs/:id` | viewer | + candidates (พร้อม outcome), funnel, ai_calls (`?include=output` ถึงจะได้ `output`), เหตุผลที่ข้าม |
+| GET | `/insights/ai-track-record?platform&days=90` | viewer | ผลงาน AI ต่อ platform × change_type จาก `source='ai'` (ดู 09 §10) |
 | POST | `/runs/force` `{platform, account_id}` | operator | enqueue analyze force |
 | GET | `/connections` | viewer | สถานะ credential ต่อแพลตฟอร์ม + SmartBoss heartbeat (ไม่คืนค่า secret) |
 | PUT | `/connections/:platform` | admin | บันทึก credential (เข้ารหัส) |
