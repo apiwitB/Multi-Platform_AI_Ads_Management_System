@@ -64,6 +64,7 @@ export interface KeywordPerfRow {
   matchType: string;
   status: string;
   clicks: number;
+  impressions: number;
   cost: number;
   conversions: number;
 }
@@ -72,7 +73,7 @@ export async function fetchKeywordPerf(client: GoogleAdsClient, customerId: stri
   const rows = (await client.search(
     assertCid(customerId),
     'SELECT campaign.id, ad_group.id, ad_group.name, ad_group_criterion.criterion_id, ad_group_criterion.keyword.text, ' +
-      'ad_group_criterion.keyword.match_type, ad_group_criterion.status, metrics.clicks, metrics.cost_micros, metrics.conversions ' +
+      'ad_group_criterion.keyword.match_type, ad_group_criterion.status, metrics.clicks, metrics.impressions, metrics.cost_micros, metrics.conversions ' +
       `FROM keyword_view WHERE ${range(from, to)} AND ad_group_criterion.status != 'REMOVED'`,
   )) as unknown[];
   return rows.map((r) => ({
@@ -84,6 +85,7 @@ export async function fetchKeywordPerf(client: GoogleAdsClient, customerId: stri
     matchType: String(at(r, 'adGroupCriterion', 'keyword', 'matchType') ?? ''),
     status: String(at(r, 'adGroupCriterion', 'status') ?? ''),
     clicks: n(at(r, 'metrics', 'clicks')),
+    impressions: n(at(r, 'metrics', 'impressions')),
     cost: micros(at(r, 'metrics', 'costMicros')),
     conversions: n(at(r, 'metrics', 'conversions')),
   }));
@@ -94,6 +96,7 @@ export interface SearchTermPerfRow {
   term: string;
   status: string;
   clicks: number;
+  impressions: number;
   cost: number;
   conversions: number;
 }
@@ -101,7 +104,7 @@ export interface SearchTermPerfRow {
 export async function fetchSearchTermPerf(client: GoogleAdsClient, customerId: string, from: string, to: string): Promise<SearchTermPerfRow[]> {
   const rows = (await client.search(
     assertCid(customerId),
-    'SELECT campaign.id, search_term_view.search_term, search_term_view.status, metrics.clicks, metrics.cost_micros, metrics.conversions ' +
+    'SELECT campaign.id, search_term_view.search_term, search_term_view.status, metrics.clicks, metrics.impressions, metrics.cost_micros, metrics.conversions ' +
       `FROM search_term_view WHERE ${range(from, to)}`,
   )) as unknown[];
   return rows.map((r) => ({
@@ -109,6 +112,7 @@ export async function fetchSearchTermPerf(client: GoogleAdsClient, customerId: s
     term: String(at(r, 'searchTermView', 'searchTerm') ?? '').trim(),
     status: String(at(r, 'searchTermView', 'status') ?? ''),
     clicks: n(at(r, 'metrics', 'clicks')),
+    impressions: n(at(r, 'metrics', 'impressions')),
     cost: micros(at(r, 'metrics', 'costMicros')),
     conversions: n(at(r, 'metrics', 'conversions')),
   })).filter((r) => r.term !== '');

@@ -242,6 +242,19 @@ describe('runAnalyzeGoogle', () => {
     expect(finalRun.droppedUnknown).toEqual([]);
   });
 
+  it('replaces the keyword and search-term snapshot for each insight range (7 / 30 / 90 days up to yesterday)', async () => {
+    const { log } = await runTrace({});
+    expect(log.deletes).toEqual(['keyword_stats', 'search_term_stats', 'keyword_stats', 'search_term_stats', 'keyword_stats', 'search_term_stats']);
+    const kw = log.inserts.filter((i) => i.table === 'keyword_stats').flatMap((i) => i.values as Array<Record<string, unknown>>);
+    const st = log.inserts.filter((i) => i.table === 'search_term_stats').flatMap((i) => i.values as Array<Record<string, unknown>>);
+    expect([...new Set(kw.map((k) => k.rangeDays))]).toEqual([7, 30, 90]);
+    expect([...new Set(st.map((k) => k.rangeDays))]).toEqual([7, 30, 90]);
+    const w7 = kw.find((k) => k.rangeDays === 7)!;
+    const w90 = kw.find((k) => k.rangeDays === 90)!;
+    expect(w7.windowTo).toBe(w90.windowTo);
+    expect(String(w90.windowFrom) < String(w7.windowFrom)).toBe(true);
+  });
+
   it('negative group maps all its candidates to one proposal', async () => {
     const { traces } = await runTrace({ picks: ['neg-42-1', 'neg-42-2'], extraTerms: ['ฟรี2'] });
     const proposals = traces.filter((t) => t.outcome === 'proposal');

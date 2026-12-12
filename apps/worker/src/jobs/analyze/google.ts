@@ -4,6 +4,7 @@
 import { withOrg } from '@ads/db';
 import { fetchCampaignDaily, fetchKeywordPerf, fetchSearchTermPerf } from '@ads/clients';
 import { upsertCampaignDaily } from '../sync/campaign-daily.js';
+import { syncGoogleInsights } from '../sync/google-snapshot.js';
 import {
   buildGoogleCandidates, kpiOf,
   googleAnalysisJsonSchema, googleAnalysisZod, GOOGLE_ANALYSIS_SCHEMA_NAME, GOOGLE_ANALYSIS_SYSTEM,
@@ -63,6 +64,13 @@ export const googleAdapter: AnalyzeAdapter<Candidate, GoogleSynced, GoogleFacts>
     const kwRows = await fetchKeywordPerf(google, customerId, curFrom, curTo);
     const stRows = await fetchSearchTermPerf(google, customerId, curFrom, curTo);
     await withOrg(ctx.deps.db, ctx.orgId, (tx) => upsertCampaignDaily(tx, ctx.orgId, ctx.account.id, campRows));
+    // Insight data for the web (/insights/performance: 7 / 30 / 90 days). Best-effort: it never fails the analyze.
+    try {
+      const n = await syncGoogleInsights(ctx.deps.db, google, ctx.orgId, ctx.account.id, customerId, ctx.now);
+      console.log(JSON.stringify({ event: 'sync.snapshot', job: 'analyze.google', adAccountId: ctx.account.id, ...n }));
+    } catch (err) {
+      console.log(JSON.stringify({ event: 'sync.snapshot_failed', job: 'analyze.google', adAccountId: ctx.account.id, error: err instanceof Error ? err.message : String(err) }));
+    }
     return { campRows, kwRows, stRows };
   },
 

@@ -6,6 +6,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const REPLAY_CUSTOMER = '9990000097';
+/**
+ * keywords.txt and Search-Terms.txt are totals over ONE period (no date segment): the last 30 days of the export.
+ * They are only returned for a query over a range of that length, so no other range is shown with the wrong numbers.
+ */
+export const REPLAY_PERIOD_DAYS = Number(process.env.MOCK_GOOGLE_REPLAY_PERIOD_DAYS ?? 30);
+const spanDays = (q: string): number | null => {
+  const m = q.match(/BETWEEN '([^']+)' AND '([^']+)'/);
+  if (!m) return null;
+  return Math.round((Date.parse(`${m[2]}T00:00:00Z`) - Date.parse(`${m[1]}T00:00:00Z`)) / 86_400_000) + 1;
+};
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Replay { daily: Row[]; campaigns: Row[]; keywords: Row[]; searchTerms: Row[]; negatives: Row[] }
@@ -88,7 +98,7 @@ export function replaySearch(r: Replay, q: string): Row[] {
     const id = idIn(q, 'campaign.id');
     return r.campaigns.filter((c) => String(c.campaign.id) === id).map(withBudget);
   }
-  if (q.includes('FROM keyword_view')) return r.keywords;
+  if (q.includes('FROM keyword_view')) return spanDays(q) === REPLAY_PERIOD_DAYS ? r.keywords : [];
   if (q.includes('FROM ad_group_criterion WHERE ad_group.id')) {
     const ag = idIn(q, 'ad_group.id');
     const crit = idIn(q, 'ad_group_criterion.criterion_id');
@@ -99,7 +109,7 @@ export function replaySearch(r: Replay, q: string): Row[] {
   }
   // Budget Guard asks for today's terms only; the export has no daily split, so none.
   if (q.includes('FROM search_term_view WHERE segments.date =')) return [];
-  if (q.includes('FROM search_term_view')) return r.searchTerms;
+  if (q.includes('FROM search_term_view')) return spanDays(q) === REPLAY_PERIOD_DAYS ? r.searchTerms : [];
   if (q.includes('FROM campaign_criterion')) {
     const id = idIn(q, 'campaign.id');
     return r.negatives.filter((n) => String(n.campaign.id) === id);

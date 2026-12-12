@@ -303,6 +303,60 @@ export const dailyMetrics = pgTable(
   (t) => [uniqueIndex('daily_metrics_uq').on(t.orgId, t.adAccountId, t.entityExternalId, t.date)],
 );
 
+/**
+ * Latest keyword performance per account and range (last 7 / 30 / 90 days), each range replaced as a whole on every sync.
+ * Read-only insight data for the web; the rules still work from the in-memory sync rows.
+ */
+export const keywordStats = pgTable(
+  'keyword_stats',
+  {
+    id,
+    orgId: orgId(),
+    adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
+    platform: platformEnum('platform').notNull(),
+    campaignId: text('campaign_id').notNull(),
+    adGroupId: text('ad_group_id').notNull(),
+    adGroupName: text('ad_group_name').notNull().default(''),
+    criterionId: text('criterion_id').notNull(),
+    text: text('text').notNull(),
+    matchType: text('match_type').notNull().default(''),
+    status: text('status').notNull().default(''),
+    clicks: integer('clicks').notNull().default(0),
+    impressions: integer('impressions').notNull().default(0),
+    cost: numeric('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+    conversions: numeric('conversions', { precision: 14, scale: 2 }).notNull().default('0'),
+    /** 7, 30 or 90: the window is the last range_days days up to window_to. */
+    rangeDays: integer('range_days').notNull().default(7),
+    windowFrom: text('window_from').notNull(),
+    windowTo: text('window_to').notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('keyword_stats_uq').on(t.orgId, t.adAccountId, t.rangeDays, t.adGroupId, t.criterionId)],
+);
+
+/** Latest search-term performance per account and range (summed per campaign + term), each range replaced on every sync. */
+export const searchTermStats = pgTable(
+  'search_term_stats',
+  {
+    id,
+    orgId: orgId(),
+    adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
+    platform: platformEnum('platform').notNull(),
+    campaignId: text('campaign_id').notNull(),
+    term: text('term').notNull(),
+    status: text('status').notNull().default(''),
+    clicks: integer('clicks').notNull().default(0),
+    impressions: integer('impressions').notNull().default(0),
+    cost: numeric('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+    conversions: numeric('conversions', { precision: 14, scale: 2 }).notNull().default('0'),
+    rangeDays: integer('range_days').notNull().default(7),
+    windowFrom: text('window_from').notNull(),
+    windowTo: text('window_to').notNull(),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('search_term_stats_uq').on(t.orgId, t.adAccountId, t.rangeDays, t.campaignId, t.term)],
+);
+
 export const analysisRuns = pgTable(
   'analysis_runs',
   {

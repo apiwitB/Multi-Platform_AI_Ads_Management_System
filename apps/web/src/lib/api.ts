@@ -214,3 +214,24 @@ export interface DashboardSummary {
     | { status: 'ok' | 'over' | 'full'; monthlyBudget: number; monthToDate: number; dailyBudget: number; projected: number }
   )>;
 }
+export type PerformanceLevel = 'campaign' | 'ad_group' | 'keyword' | 'search_term';
+export interface PerformanceRow {
+  key: string; name: string; campaignId: string; campaignName: string; adGroupId: string | null; adGroupName: string | null;
+  matchType: string | null; status: string; channelType: string | null; budget: number | null; days: number | null;
+  cost: number; clicks: number; impressions: number; conversions: number; conversionsValue: number | null;
+  ctr: number | null; cpc: number | null; cvr: number | null; cpa: number | null; roas: number | null;
+}
+export interface PerformanceView {
+  level: PerformanceLevel;
+  account: { id: string; name: string; externalId: string; platform: string; currency: string; isTest: boolean };
+  range: 7 | 30 | 90;
+  window: { from: string; to: string } | null;
+  /** Campaign level only: days in the range that have synced data. */
+  daysWithData: number | null;
+  available: { from: string; to: string } | null;
+  options: { campaigns: Array<{ id: string; name: string }>; adGroups: Array<{ id: string; name: string; campaignId: string }>; statuses: string[]; matchTypes: string[] };
+  totals: { cost: number; clicks: number; impressions: number; conversions: number; conversionsValue: number | null; cpa: number | null; ctr: number | null };
+  count: number;
+  total: number;
+  rows: PerformanceRow[];
+}

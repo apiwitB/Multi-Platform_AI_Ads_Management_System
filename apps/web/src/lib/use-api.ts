@@ -11,6 +11,8 @@ export function useApi<T>(path: string) {
 
   useEffect(() => {
     let current = true;
+    // An empty path means "not ready yet" (e.g. waiting for another request): do not call the API.
+    if (!path) { setData(null); setLoading(false); return; }
     setLoading(true);
     setError(null);
     apiRequest<T>(path)

@@ -109,6 +109,7 @@ erDiagram
 | ข้อมูล | เก็บ |
 |---|---|
 | daily_metrics, proposals, events, measurements, audit_log | ถาวร |
+| keyword_stats, search_term_stats | ค่าล่าสุดเท่านั้น ต่อช่วง `range_days` 7/30/90 (แทนทั้งชุดต่อบัญชี+ช่วงทุกครั้งที่ sync Google; sync ยังดึง campaign daily ย้อน 90 วัน; ไว้ให้หน้า `/insights/performance` ดู กฎไม่ได้อ่านจากตารางนี้) |
 | platform_calls.response, ai_calls.input/output | 180 วัน (แล้วเก็บเฉพาะ metadata) |
 | webhook_events.payload, outbox ที่ sent | 90 วัน |
 | raw jsonb ใน entities | ค่าล่าสุดเท่านั้น |

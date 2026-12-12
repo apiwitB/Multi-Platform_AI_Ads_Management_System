@@ -7,6 +7,7 @@ import type * as AdsDb from '@ads/db';
 export interface FakeLog {
   inserts: Array<{ table: string; values: unknown }>;
   updates: Array<{ table: string; set: unknown }>;
+  deletes: string[];
   drafts: unknown[];
 }
 
@@ -21,7 +22,7 @@ export interface FakeDbOptions {
 }
 
 export function makeFakeDb(opts: FakeDbOptions): { module: Partial<typeof AdsDb>; db: AppDb; log: FakeLog } {
-  const log: FakeLog = { inserts: [], updates: [], drafts: [] };
+  const log: FakeLog = { inserts: [], updates: [], deletes: [], drafts: [] };
 
   const rowsFor = (table: string, fields: Record<string, unknown> | undefined): unknown[] => {
     if (!fields) return table === 'ad_accounts' ? [opts.account] : [];
@@ -46,6 +47,9 @@ export function makeFakeDb(opts: FakeDbOptions): { module: Partial<typeof AdsDb>
           onConflictDoUpdate: async () => undefined,
         });
       },
+    }),
+    delete: (t: Parameters<typeof getTableName>[0]) => ({
+      where: async () => { log.deletes.push(getTableName(t)); },
     }),
     update: (t: Parameters<typeof getTableName>[0]) => ({
       set: (set: unknown) => ({

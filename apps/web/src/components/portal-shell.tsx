@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { apiRequest, readCookie, type AppStatus, type User } from '../lib/api';
-import { IconAccounts, IconInsights, IconLogout, IconOverview, IconProposals, IconRuns } from './icons';
+import { IconAccounts, IconInsights, IconLogout, IconOverview, IconProposals, IconRuns, IconTable } from './icons';
 import { Pill } from './ui';
 
 const UserContext = createContext<User | null>(null);
@@ -15,6 +15,7 @@ const navItems = [
   { href: '/', label: 'ภาพรวม', icon: IconOverview },
   { href: '/proposals', label: 'คำขอปรับ', icon: IconProposals },
   { href: '/runs', label: 'ประวัติการรัน', icon: IconRuns },
+  { href: '/insights/performance', label: 'ข้อมูลโฆษณา', icon: IconTable },
   { href: '/insights/ai', label: 'ผลงาน AI', icon: IconInsights },
   { href: '/accounts', label: 'บัญชี', icon: IconAccounts },
 ];
