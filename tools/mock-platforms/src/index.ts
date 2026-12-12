@@ -4,9 +4,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { answerFor } from './ai.js';
 import { bangkokDay, daysBetween } from './dates.js';
 import { handleTikTok } from './tiktok.js';
+import { loadReplay, replaySearch, REPLAY_CUSTOMER } from './replay.js';
 
 const PORT = Number(process.env.MOCK_PLATFORMS_PORT ?? 4020);
 const CUSTOMER = '1234567890';
+// Optional: replay a Google Ads export (read-only) under a fake customer id. See replay.ts.
+const replay = loadReplay(process.env.MOCK_GOOGLE_REPLAY_DIR);
 
 // ---- state -----------------------------------------------------------------
 const state = {
@@ -56,6 +59,13 @@ const server = createServer(async (req, res) => {
 
   if (url.pathname === '/oauth2/token') return send(res, 200, { access_token: 'ya29.mock', expires_in: 3600 });
 
+  if (replay && url.pathname === `/v26/customers/${REPLAY_CUSTOMER}/googleAds:searchStream`) {
+    return send(res, 200, [{ results: replaySearch(replay, String(body.query ?? '')) }]);
+  }
+  if (url.pathname.startsWith(`/v26/customers/${REPLAY_CUSTOMER}/`)) {
+    return send(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'replay account is read-only' } });
+  }
+
   if (url.pathname === `/v26/customers/${CUSTOMER}/googleAds:searchStream`) {
     const q = String(body.query ?? '');
     let rows: unknown[] = [];
@@ -95,7 +105,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/v1/responses') {
     const payload = body as { input?: string };
     const name = (body.text as { format?: { name?: string } } | undefined)?.format?.name ?? '';
-    const result = answerFor(name, String(payload.input ?? ''));
+    const result = answerFor(name, String(payload.input ?? ''), { pickAll: replay !== null });
     if (result === null) return send(res, 400, { error: 'unknown_schema', name });
     const text = JSON.stringify(result);
     return send(res, 200, { output: [{ type: 'message', content: [{ type: 'output_text', text }] }], usage: { input_tokens: 100, output_tokens: 40 } });

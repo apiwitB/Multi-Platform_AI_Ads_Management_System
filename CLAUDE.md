@@ -27,7 +27,7 @@ docs/design/  design 00–14 · docs/decisions/ ADRs
 6. Never invent numbers. Every reason must cite real metrics.
 7. Log every action (`audit_log`, `platform_calls`, `proposal_events`, `ai_calls`).
 8. Secrets never go in code or git. Use `.env` only (see `.env.example`).
-9. During the demo, use test accounts only (`APP_MODE=demo`, `is_test`). TikTok Sandbox was retired on 1 Dec 2026, so TikTok uses a separate production test ad account (prepaid, 0 balance) listed in `TIKTOK_TEST_ADVERTISER_IDS`. **Customer 896-928-8097 is a live account. Never use it.**
+9. During the demo, use test accounts only (`APP_MODE=demo`, `is_test`). TikTok Sandbox was retired on 1 Dec 2026, so TikTok uses a separate production test ad account (prepaid, 0 balance) listed in `TIKTOK_TEST_ADVERTISER_IDS`. **Customer xxx-xxx-8097 is a live account. Never use it.**
 10. The kill switch (env + org + account) stops every write on every platform, whether by a person or by auto.
 
 ## Working rules

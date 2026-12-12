@@ -43,7 +43,7 @@ function reviewsFor(parsed: { proposals?: unknown }): unknown {
   return { reviews };
 }
 
-export function answerFor(schemaName: string, input: string): unknown | null {
+export function answerFor(schemaName: string, input: string, opts: { pickAll?: boolean } = {}): unknown | null {
   let parsed: { proposals?: unknown } = {};
   try {
     const value = JSON.parse(input) as unknown;
@@ -61,7 +61,8 @@ export function answerFor(schemaName: string, input: string): unknown | null {
         findings: [{ campaign_id: '42', finding: '\u0e17\u0e14\u0e2a\u0e2d\u0e1a', evidence: ['ROAS 6'] }],
       };
     case 'google_optimization':
-      return pickFromInput(input);
+      // Replay data has real candidate ids, not the fixed test ids: pick what it is given.
+      return opts.pickAll ? pickAllFromInput(input) : pickFromInput(input);
     case 'google_manager_review': {
       if (!Array.isArray(parsed.proposals)) return { reviews: [] };
       const reviews: Array<{
