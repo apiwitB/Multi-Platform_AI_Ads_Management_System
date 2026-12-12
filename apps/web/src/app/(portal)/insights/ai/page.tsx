@@ -8,7 +8,8 @@ import type { TrackRecord, TrGroup } from '../../../../lib/api';
 import { Card, EmptyState, ErrorState, LoadingState, PageHeading } from '../../../../components/ui';
 
 const VERDICT_LABEL: Record<string, string> = { improved: 'ดีขึ้น', neutral: 'เท่าเดิม', worse: 'แย่ลง', insufficient: 'ข้อมูลไม่พอ' };
-const WAITING = ['draft', 'pending', 'approved'];
+const WAITING = ['draft', 'pending'];
+const IN_FLIGHT = ['approved', 'executing'];
 const NOT_APPLIED = ['failed', 'stale', 'rejected', 'expired', 'cancelled'];
 const STATUS_LABEL: Record<string, string> = { draft: 'ร่าง', pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว', failed: 'ล้มเหลว', stale: 'ค่าเปลี่ยนไปแล้ว', rejected: 'ถูกปฏิเสธ', expired: 'หมดอายุ', cancelled: 'ยกเลิก' };
 
@@ -52,7 +53,7 @@ export default function AiTrackRecordPage() {
           <tbody className="divide-y divide-line">{data.groups.map((g) => {
             const notApplied = sum(g, NOT_APPLIED);
             const detail = NOT_APPLIED.filter((s) => (g.statuses[s] ?? 0) > 0).map((s) => `${STATUS_LABEL[s] ?? s} ${g.statuses[s]}`).join(' · ');
-            return <tr key={`${g.platform}/${g.changeType}`}><td className="px-3 py-3"><p className="font-medium capitalize">{g.platform}</p><p className="mt-0.5 text-xs text-faint">{g.changeType.replaceAll('_', ' ')}</p></td><td className="px-3 py-3 text-right">{sum(g, WAITING)}</td><td className="px-3 py-3 text-right">{g.statuses.executing ?? 0}</td><td className="px-3 py-3 text-right">{g.applied}</td><td className="px-3 py-3 text-right" title={detail || undefined}>{notApplied}</td><td className="px-3 py-3 text-right">{g.measured}</td><td className="px-3 py-3 text-right">{g.improved}</td><td className="px-3 py-3 text-right">{g.neutral}</td><td className="px-3 py-3 text-right">{g.worse}</td><td className="px-3 py-3 text-right">{g.insufficient}</td></tr>;
+            return <tr key={`${g.platform}/${g.changeType}`}><td className="px-3 py-3"><p className="font-medium capitalize">{g.platform}</p><p className="mt-0.5 text-xs text-faint">{g.changeType.replaceAll('_', ' ')}</p></td><td className="px-3 py-3 text-right">{sum(g, WAITING)}</td><td className="px-3 py-3 text-right">{sum(g, IN_FLIGHT)}</td><td className="px-3 py-3 text-right">{g.applied}</td><td className="px-3 py-3 text-right" title={detail || undefined}>{notApplied}</td><td className="px-3 py-3 text-right">{g.measured}</td><td className="px-3 py-3 text-right">{g.improved}</td><td className="px-3 py-3 text-right">{g.neutral}</td><td className="px-3 py-3 text-right">{g.worse}</td><td className="px-3 py-3 text-right">{g.insufficient}</td></tr>;
           })}</tbody></table></div></Card>
       <Card className="mt-5"><h2 className="font-semibold">วัดผลล่าสุด</h2>
         {data.latest.length ? <div className="mt-4 divide-y divide-line">{data.latest.map((l) => <div key={`${l.proposalId}`} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><Link href={`/proposals/${l.proposalId}`} className="text-sm font-semibold text-fg hover:text-accent">{l.targetLabel || l.proposalId.slice(0, 8)}</Link><p className="mt-1 text-xs text-muted">{l.platform} · {l.changeType.replaceAll('_', ' ')} · วัดวันที่ {l.dayOffset} · {formatDate(l.measuredAt)}</p></div><div className="flex items-center gap-2"><span className="text-sm font-medium">{VERDICT_LABEL[l.verdict] ?? l.verdict}</span>{l.confounded && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning ring-1 ring-inset ring-warning/25">ทับช่วงวัด</span>}</div></div>)}</div> : <p className="mt-3 text-sm text-faint">ยังไม่มีผลวัด</p>}
