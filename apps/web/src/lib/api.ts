@@ -114,8 +114,35 @@ export interface AnalysisRun {
   aiCostUsd: string | number | null;
   startedAt: string;
   finishedAt: string | null;
-  candidates?: Array<Record<string, unknown>>;
+  candidates?: TraceCandidate[];
   ai_calls?: Array<Record<string, unknown>>;
+  funnel?: Funnel;
+}
+
+export interface Funnel {
+  candidates: number;
+  picked: number;
+  droppedByCode: number;
+  managerDropped: number;
+  approved: number;
+  proposals: number;
+  hasTrace: boolean;
+}
+
+export interface TraceCandidate {
+  id?: string | number;
+  candidateKey?: string | null;
+  kind?: string | null;
+  numbers?: unknown;
+  why?: string | null;
+  outcome?: string | null;
+  outcomeReason?: string | null;
+  aiReason?: string | null;
+  aiConfidence?: string | number | null;
+  managerVerdict?: string | null;
+  managerConfidence?: string | number | null;
+  managerWhy?: string | null;
+  proposalId?: string | null;
 }
 
 export interface AdAccount {
