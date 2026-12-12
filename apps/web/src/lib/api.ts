@@ -58,6 +58,7 @@ export interface Proposal {
   expiresAt: string;
   events?: ProposalEvent[];
   measurements?: Measurement[];
+  track_record?: TrGroup | null;
 }
 
 export interface MeasureKpi {
@@ -117,6 +118,40 @@ export interface AnalysisRun {
   candidates?: TraceCandidate[];
   ai_calls?: Array<Record<string, unknown>>;
   funnel?: Funnel;
+}
+
+export interface TrGroup {
+  total: number;
+  statuses: Record<string, number>;
+  applied: number;
+  measured: number;
+  improved: number;
+  neutral: number;
+  worse: number;
+  insufficient: number;
+  confounded: number;
+  undone: number;
+  improvedPct: number | null;
+  worsePct: number | null;
+}
+
+export interface TrLatest {
+  proposalId: string;
+  targetLabel: string;
+  platform: string;
+  changeType: string;
+  verdict: string;
+  dayOffset: number;
+  confounded: boolean;
+  measuredAt: string;
+}
+
+export interface TrackRecord {
+  totals: TrGroup;
+  groups: Array<TrGroup & { platform: string; changeType: string }>;
+  latest: TrLatest[];
+  days: number;
+  platform: string | null;
 }
 
 export interface Funnel {
