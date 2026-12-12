@@ -20,7 +20,7 @@ const outcomeBadge: Record<string, { label: string; tone: Tone }> = {
 function confidence(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === '') return '—';
   const n = Number(value);
-  return Number.isFinite(n) ? n.toFixed(2) : String(value);
+  return Number.isFinite(n) ? `${Math.round(n)}%` : String(value);
 }
 
 function FunnelRow({ funnel }: { funnel: Funnel }) {
