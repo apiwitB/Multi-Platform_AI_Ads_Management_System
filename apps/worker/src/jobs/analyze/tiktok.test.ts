@@ -1,4 +1,4 @@
-// TikTok analyze through the shared pipeline: sync -> candidates -> 4 AI stages, no proposals yet.
+// TikTok analyze through the shared pipeline: sync -> candidates -> 4 AI stages -> proposals (toDrafts).
 // DB, TikTok and OpenAI are fakes; candidate rules, validation and prompts are the real ones.
 import { describe, expect, it, vi } from 'vitest';
 import { OrgSettingsSchema } from '@ads/config';
@@ -17,10 +17,10 @@ vi.mock('@ads/db', async (importOriginal) => {
   };
 });
 
-const { runAnalyzeTikTok } = await import('./tiktok.js');
+const { runAnalyzeTikTok, tiktokAdapter } = await import('./tiktok.js');
 const { makeFakeDb } = await import('./fake-db.js');
 const { bangkokDay } = await import('../shared/dates.js');
-const { PROPOSALS_DISABLED_LINE } = await import('./pipeline.js');
+const { PROPOSALS_DISABLED_LINE, runAnalyze } = await import('./pipeline.js');
 
 const ADVERTISER = '7000000000000000001';
 const NOW = new Date('2026-12-11T03:00:00Z');
@@ -126,24 +126,27 @@ function aiFetch(extraPick?: string, summary: string | null = `สรุป TikT
   return { fetchImpl, schemas, inputs };
 }
 
-async function run(opts: { tiktok?: ReturnType<typeof fakeTikTok>; isTest?: boolean; appMode?: 'demo' | 'production'; extraPick?: string; summary?: string | null } = {}) {
+const { toDrafts: _unused, ...withoutWriter } = tiktokAdapter;
+void _unused;
+
+async function run(opts: { tiktok?: ReturnType<typeof fakeTikTok>; isTest?: boolean; appMode?: 'demo' | 'production'; extraPick?: string; summary?: string | null; noWriter?: boolean } = {}) {
   const account = { id: 'acc', orgId: 'org', platform: 'tiktok', enabled: true, isTest: opts.isTest ?? true, externalId: ADVERTISER };
   const settings = { ...OrgSettingsSchema.parse({}), enable_tiktok: true };
   const fake = makeFakeDb({ account, settings });
   fakeState.current = fake as unknown as typeof fakeState.current;
   const tiktok = opts.tiktok ?? fakeTikTok();
   const ai = 'summary' in opts ? aiFetch(opts.extraPick, opts.summary) : aiFetch(opts.extraPick);
-  const outcome = await runAnalyzeTikTok(
-    { db: fake.db, google: null, tiktok, openai: { apiKey: 'test', fetchImpl: ai.fetchImpl }, appMode: opts.appMode ?? 'demo', now: () => NOW },
-    { orgId: 'org', adAccountId: 'acc', trigger: 'force' },
-  );
+  const deps = { db: fake.db, google: null, tiktok, openai: { apiKey: 'test', fetchImpl: ai.fetchImpl }, appMode: opts.appMode ?? 'demo' as const, now: () => NOW };
+  const args = { orgId: 'org', adAccountId: 'acc', trigger: 'force' as const };
+  // noWriter: the pipeline's "platform has no writer" path (an adapter without toDrafts), kept covered here.
+  const outcome = opts.noWriter ? await runAnalyze(deps, withoutWriter, args) : await runAnalyzeTikTok(deps, args);
   const finalRun = fake.log.updates.filter((u) => u.table === 'analysis_runs').at(-1)!.set as Record<string, unknown>;
   return { outcome, log: fake.log, finalRun, tiktok, ai };
 }
 
 describe('runAnalyzeTikTok', () => {
-  it('completes with proposals_disabled, stores picks and protected, creates no drafts', async () => {
-    const { outcome, log, finalRun, ai } = await run();
+  it('adapter without toDrafts: completes with proposals_disabled, stores picks and protected, creates no drafts', async () => {
+    const { outcome, log, finalRun, ai } = await run({ noWriter: true });
     expect(outcome).toEqual({ runId: 'run-1', status: 'completed', detail: 'proposals_disabled', proposals: 0 });
     expect(log.drafts).toHaveLength(0);
     expect(finalRun.status).toBe('completed');
@@ -165,7 +168,7 @@ describe('runAnalyzeTikTok', () => {
   });
 
   it('proposals disabled: approved picks stay approved', async () => {
-    const { log, finalRun } = await run();
+    const { log, finalRun } = await run({ noWriter: true });
     const traces = log.updates.filter((u) => u.table === 'candidates').map((u) => u.set as Record<string, unknown>);
     expect(traces.filter((t) => t.outcome === 'approved')).toHaveLength(2);
     expect(traces.some((t) => t.outcome === 'proposal')).toBe(false);
@@ -176,12 +179,12 @@ describe('runAnalyzeTikTok', () => {
     log.inserts.filter((i) => i.table === 'outbox').map((i) => (i.values as { payload: { text: string } }).payload.text);
 
   it('summary already carrying the fixed line is sent unchanged (no duplicate)', async () => {
-    const { log } = await run();
+    const { log } = await run({ noWriter: true });
     expect(outboxTexts(log)).toEqual([`สรุป TikTok ทดสอบ\n${PROPOSALS_DISABLED_LINE}`]);
   });
 
   it('AI summary without the fixed line -> the line is appended on its own line', async () => {
-    const { log, finalRun } = await run({ summary: 'สรุป TikTok ทดสอบ' });
+    const { log, finalRun } = await run({ summary: 'สรุป TikTok ทดสอบ', noWriter: true });
     const [text] = outboxTexts(log);
     expect(text).toBe(`สรุป TikTok ทดสอบ\n${PROPOSALS_DISABLED_LINE}`);
     expect(text!.endsWith(`\n${PROPOSALS_DISABLED_LINE}`)).toBe(true);
@@ -189,7 +192,7 @@ describe('runAnalyzeTikTok', () => {
   });
 
   it('summary AI failure -> fallback text also ends with the fixed line', async () => {
-    const { log, outcome } = await run({ summary: null });
+    const { log, outcome } = await run({ summary: null, noWriter: true });
     expect(outcome.detail).toBe('proposals_disabled');
     const [text] = outboxTexts(log);
     expect(text!.startsWith('สรุปทดสอบ พบ ')).toBe(true);
@@ -238,7 +241,7 @@ describe('runAnalyzeTikTok', () => {
   });
 
   it('a pick for ag-scale (protected) is rejected and not stored', async () => {
-    const { finalRun } = await run({ extraPick: 'budget-ag-scale-up' });
+    const { finalRun } = await run({ extraPick: 'budget-ag-scale-up', noWriter: true });
     const picks = (finalRun.picks as Array<{ candidate_id: string }>).map((p) => p.candidate_id);
     expect(picks).not.toContain('budget-ag-scale-up');
     expect(picks.sort()).toEqual(['budget-ag-good-up', 'pause-ag-bad']);
@@ -265,5 +268,74 @@ describe('runAnalyzeTikTok', () => {
     expect(finalRun.skipReason).toBe('no_candidates');
     expect(finalRun.candidatesCount).toBe(0);
     expect(ai.schemas).toEqual(['tiktok_analysis', 'tiktok_run_summary']);
+  });
+
+  describe('toDrafts', () => {
+    it('creates one proposal per approved ad-group pick (budget + pause) with the executor contract fields', async () => {
+      const { outcome, log, finalRun, ai } = await run();
+      expect(outcome).toEqual({ runId: 'run-1', status: 'completed', detail: 'ok', proposals: 2 });
+      expect(finalRun.skipReason).toBeUndefined();
+      expect(finalRun.proposalsCreated).toBe(2);
+      expect(JSON.parse(ai.inputs.tiktok_run_summary!)).toMatchObject({ proposals: 2 });
+      expect(JSON.parse(ai.inputs.tiktok_run_summary!)).not.toHaveProperty('proposals_disabled');
+      const drafts = log.drafts as Array<Record<string, unknown>>;
+      const modify = `${bangkokDay(-30, NOW)} 00:00:00`;
+      const budget = drafts.find((d) => d.changeType === 'tiktok_set_adgroup_budget')!;
+      expect(budget).toMatchObject({
+        orgId: 'org', adAccountId: 'acc', platform: 'tiktok', source: 'ai', entityLevel: 'ad_group', entityExternalId: 'ag-good', entityKey: 'tt-ag-ag-good',
+        target: { campaignId: 'c-manual', adgroupId: 'ag-good' }, targetLabel: 'Manual A / Good group',
+        before: { budget: 1000, modify_time: modify }, after: { budget: 1200 }, changePct: 20, confidence: 75,
+        reason: 'เหตุผลทดสอบสำหรับ budget-ag-good-up',
+      });
+      expect((budget.expiresAt as Date).getTime()).toBe(NOW.getTime() + 48 * 3600_000);
+      expect(budget.managerReview).toMatchObject({ verdict: 'approve' });
+      expect(budget).not.toHaveProperty('errorLabel');
+      expect(budget).not.toHaveProperty('candidateKeys');
+      const pause = drafts.find((d) => d.changeType === 'tiktok_pause_adgroup')!;
+      expect(pause).toMatchObject({
+        entityLevel: 'ad_group', entityExternalId: 'ag-bad', entityKey: 'tt-ag-ag-bad', target: { campaignId: 'c-manual', adgroupId: 'ag-bad' },
+        targetLabel: 'Manual A / Bad group', before: { status: 'ENABLE', modify_time: modify }, after: { status: 'DISABLE' }, changePct: null,
+      });
+      const traces = log.updates.filter((u) => u.table === 'candidates').map((u) => u.set as Record<string, unknown>);
+      expect(traces.filter((t) => t.outcome === 'proposal')).toHaveLength(2);
+    });
+
+    // Direct calls: the fake data has no campaign-budget candidate and every ad group has a modify_time.
+    const ctx = { account: { id: 'acc', externalId: ADVERTISER }, orgId: 'org', settings: OrgSettingsSchema.parse({}), now: NOW } as unknown as Parameters<NonNullable<typeof tiktokAdapter.toDrafts>>[0];
+    const metrics = { spend: 100 } as never;
+    const cand = (over: Record<string, unknown>) => ({
+      candidate_id: 'x', kind: 'tiktok_set_adgroup_budget', level: 'adgroup', target_id: 'ag-1', target_name: 'G1', campaign_id: 'c-1', campaign_name: 'C1',
+      before_amount: 500, proposed_amount: 600, change_pct: 20, why: 'w', metrics, previous_7_days: metrics, evidence: [{ label: 'ROAS', value: '8' }], ...over,
+    }) as never;
+    const pick = (candidate: never) => ({ candidate, reason: 'r', expectedImpact: 'i', risk: 'k', confidence: 70, managerReview: { verdict: 'approve' } });
+    const built = (adgroups: Array<{ adgroup_id: string; modify_time: string }>) => ({ facts: { adgroups } }) as never;
+    const draftsFor = (picks: ReturnType<typeof pick>[], adgroups: Array<{ adgroup_id: string; modify_time: string }>) => tiktokAdapter.toDrafts!(ctx, picks, built(adgroups));
+
+    it('omits modify_time when the ad group was not synced', () => {
+      const [b, p] = draftsFor([pick(cand({})), pick(cand({ candidate_id: 'pause-ag-1', kind: 'tiktok_pause_adgroup' }))], [{ adgroup_id: 'other', modify_time: '2026-12-01 00:00:00' }]);
+      expect(b!.before).toEqual({ budget: 500 });
+      expect(p!.before).toEqual({ status: 'ENABLE' });
+    });
+
+    it('carries modify_time and evidence from the candidate (real metrics only)', () => {
+      const [b] = draftsFor([pick(cand({}))], [{ adgroup_id: 'ag-1', modify_time: '2026-12-01 10:00:00' }]);
+      expect(b!.before).toEqual({ budget: 500, modify_time: '2026-12-01 10:00:00' });
+      expect(b!.evidence).toEqual([{ label: 'ROAS', value: '8' }, { label: 'คาดหวัง', value: 'i' }, { label: 'ความเสี่ยง', value: 'k' }]);
+      expect(b!.candidateKeys).toEqual(['x']);
+    });
+
+    it('campaign-budget pick: no draft, a structured pick_skipped log event', () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        const drafts = draftsFor([pick(cand({ candidate_id: 'cbudget-c-1', kind: 'tiktok_set_campaign_budget', level: 'campaign', target_id: 'c-1' })), pick(cand({}))], []);
+        expect(drafts.map((d) => d.changeType)).toEqual(['tiktok_set_adgroup_budget']);
+        const events = log.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>);
+        expect(events).toEqual([expect.objectContaining({
+          event: 'analyze.pick_skipped', candidateId: 'cbudget-c-1', kind: 'tiktok_set_campaign_budget', reason: 'campaign budget writes not supported yet',
+        })]);
+      } finally {
+        log.mockRestore();
+      }
+    });
   });
 });

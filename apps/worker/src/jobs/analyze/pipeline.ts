@@ -331,7 +331,7 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
   const errors: string[] = [];
   for (const { errorLabel, candidateKeys, ...draft } of adapter.toDrafts(ctx, approved, built)) {
     try {
-      const row = await createProposalDraft(deps.db, draft);
+      const row = await createProposalDraft(deps.db, { ...draft, runId: ctx.runId });
       markProposal(committed, candidateKeys ?? [], row?.id ?? null);
       created++;
     } catch (err) {

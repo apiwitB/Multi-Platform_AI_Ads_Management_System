@@ -1,6 +1,6 @@
 // analyze.tiktok: the TikTok adapter for the shared analyze pipeline (pipeline.ts).
 // sync -> KPI -> candidates here; AI stages, validation and run lifecycle in runAnalyze.
-// No toDrafts yet: TikTok writing is off, so a run stores its picks and creates no proposals.
+// toDrafts: approved picks become proposals (ad-group budget, ad-group pause). Campaign-budget picks are logged and skipped (the writer cannot execute them yet).
 // Docs: spec 2026-12-11-tiktok-analyze. Does NOT import @ads/execute (only the execute job may).
 import { withOrg } from '@ads/db';
 import { fetchTikTokAdGroupDaily, fetchTikTokAdGroups, fetchTikTokCampaigns, type TikTokAdGroup, type TikTokAdGroupDay, type TikTokCampaign } from '@ads/clients';
@@ -14,7 +14,7 @@ import {
 } from '@ads/engine';
 import { upsertTikTokDaily } from '../sync/tiktok-daily.js';
 import { bangkokDay } from '../shared/dates.js';
-import { runAnalyze, type AnalyzeAdapter, type AnalyzeDeps, type AnalyzeOutcome } from './pipeline.js';
+import { runAnalyze, type AdapterDraft, type AnalyzeAdapter, type AnalyzeDeps, type AnalyzeOutcome } from './pipeline.js';
 
 export type { AnalyzeDeps, AnalyzeOutcome } from './pipeline.js';
 
@@ -24,7 +24,10 @@ export interface TikTokSynced {
   days: TikTokAdGroupDay[];
 }
 
-export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced> = {
+/** Spread into the optimization/summary prompts; toDrafts reads each ad group's `modify_time` from it (the writer's EDITED_SINCE check). */
+export type TikTokFacts = { adgroups: Array<{ adgroup_id: string; modify_time: string }> };
+
+export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced, TikTokFacts> = {
   platform: 'tiktok',
   job: 'analyze.tiktok',
   cycleDays: (s) => s.tiktok_cycle_days,
@@ -72,6 +75,7 @@ export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced> = {
     return {
       hasData,
       facts: {
+        adgroups: adGroups.map((g) => ({ adgroup_id: g.adgroupId, modify_time: g.modifyTime })),
         target: { target_cpa: s.tiktok_target_cpa, target_roas: s.target_roas },
         account_totals: built.accountTotals, account_totals_prev: built.accountTotalsPrev,
         campaigns_kpi: built.campaignsKpi, adgroups_kpi: built.adgroupsKpi, protected: built.protected,
@@ -89,6 +93,48 @@ export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced> = {
     summary: { system: TIKTOK_SUMMARY_SYSTEM, schemaName: TIKTOK_SUMMARY_SCHEMA_NAME, jsonSchema: tiktokSummaryJsonSchema as unknown as Record<string, unknown>, zod: tiktokSummaryZod },
   },
   findingKey: 'target_id',
+
+  // 6. Drafts. One proposal per approved ad-group pick. Numbers come only from the candidate (iron rule 5).
+  toDrafts(ctx, approved, built) {
+    const { settings, orgId } = ctx;
+    const accId = ctx.account.id;
+    const expiresAt = new Date(ctx.now.getTime() + settings.proposal_ttl_hours * 3600_000);
+    const modifyTimes = new Map(built.facts.adgroups.map((g) => [g.adgroup_id, g.modify_time]));
+    const drafts: AdapterDraft[] = [];
+    for (const v of approved) {
+      const c = v.candidate;
+      if (c.kind === 'tiktok_set_campaign_budget') {
+        // The writer cannot execute campaign budgets yet, so no card. Not silent: the pipeline has no "skipped" slot for a pick
+        // (its trace stays 'approved'), so record a structured log event instead.
+        console.log(JSON.stringify({
+          event: 'analyze.pick_skipped', job: 'analyze.tiktok', adAccountId: accId, candidateId: c.candidate_id, kind: c.kind,
+          reason: 'campaign budget writes not supported yet',
+        }));
+        continue;
+      }
+      const modifyTime = modifyTimes.get(c.target_id);
+      const seen = modifyTime ? { modify_time: modifyTime } : {};
+      const common = {
+        orgId, adAccountId: accId, platform: 'tiktok' as const, source: 'ai' as const, entityLevel: 'ad_group', entityExternalId: c.target_id,
+        target: { campaignId: c.campaign_id, adgroupId: c.target_id }, targetLabel: `${c.campaign_name} / ${c.target_name}`,
+        reason: v.reason, confidence: v.confidence, expiresAt, managerReview: v.managerReview,
+        evidence: [...c.evidence, { label: 'คาดหวัง', value: v.expectedImpact }, { label: 'ความเสี่ยง', value: v.risk }],
+        errorLabel: c.candidate_id, candidateKeys: [c.candidate_id],
+      };
+      if (c.kind === 'tiktok_set_adgroup_budget') {
+        drafts.push({
+          ...common, changeType: 'tiktok_set_adgroup_budget', entityKey: `tt-ag-${c.target_id}`,
+          before: { budget: c.before_amount, ...seen }, after: { budget: c.proposed_amount }, changePct: c.change_pct,
+        });
+      } else {
+        drafts.push({
+          ...common, changeType: 'tiktok_pause_adgroup', entityKey: `tt-ag-${c.target_id}`,
+          before: { status: 'ENABLE', ...seen }, after: { status: 'DISABLE' }, changePct: null,
+        });
+      }
+    }
+    return drafts;
+  },
 };
 
 export function runAnalyzeTikTok(deps: AnalyzeDeps, args: { orgId: string; adAccountId: string; trigger: 'schedule' | 'force' | 'chat' }): Promise<AnalyzeOutcome> {

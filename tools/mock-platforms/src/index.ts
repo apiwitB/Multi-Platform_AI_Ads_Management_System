@@ -1,9 +1,9 @@
-// Local Google Ads (REST + OAuth) and read-only TikTok (see tiktok.ts) stand-in; the OpenAI stand-in covers the four Google AI stages (analysis, optimization, manager review, summary). Dev and tests only.
+// Local Google Ads (REST + OAuth) and TikTok (see tiktok.ts: reads plus two ad-group write routes) stand-in; the OpenAI stand-in covers the four Google AI stages (analysis, optimization, manager review, summary). Dev and tests only.
 // Stateful for budgets and keyword status, so an applied change reads back as applied.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { answerFor } from './ai.js';
 import { bangkokDay, daysBetween } from './dates.js';
-import { handleTikTok } from './tiktok.js';
+import { handleTikTok, resetTikTok } from './tiktok.js';
 import { loadReplay, replaySearch, REPLAY_CUSTOMER } from './replay.js';
 
 const PORT = Number(process.env.MOCK_PLATFORMS_PORT ?? 4020);
@@ -115,9 +115,10 @@ const server = createServer(async (req, res) => {
     state.budgetMicros = 500_000_000;
     state.keywordStatus = 'ENABLED';
     state.negatives = [];
+    resetTikTok();
     return send(res, 200, { ok: true });
   }
-  const tiktok = handleTikTok(url, req.headers);
+  const tiktok = handleTikTok(url, req.headers, req.method ?? 'GET', body);
   if (tiktok) return send(res, tiktok.status, tiktok.body);
 
   return send(res, 404, { error: 'not_found', path: url.pathname });

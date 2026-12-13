@@ -8,6 +8,8 @@ import { proposals, type Proposal } from './schema.js';
 export interface DraftInput {
   orgId: string;
   adAccountId: string;
+  /** The analysis run that produced it (decision trace link). */
+  runId?: string | null;
   platform: 'google' | 'meta' | 'tiktok';
   source: ProposalSource;
   changeType: string;
@@ -37,6 +39,7 @@ export async function createProposalDraft(db: AppDb, input: DraftInput): Promise
       .values({
         orgId: input.orgId,
         adAccountId: input.adAccountId,
+        runId: input.runId ?? null,
         platform: input.platform,
         source: input.source,
         changeType: input.changeType,

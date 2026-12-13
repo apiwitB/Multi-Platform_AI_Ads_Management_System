@@ -116,6 +116,11 @@ Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` · heade
 - **Rate limit / Smart+ บน sandbox:** sandbox จำกัด 1 req/วินาทีต่อ app (ตอบ `40100`) → worker ตั้ง `minIntervalMs: 1100` เมื่อ base เป็น `sandbox-ads.tiktok.com` · `RATE_LIMIT` retry ได้ 3 ครั้ง backoff 1/2/4 วินาที (error อื่นไม่ retry, เช็ก allowlist ก่อนเสมอ) · `smart_plus/*` ตอบ HTTP 404 บน sandbox → ถือว่า "host นี้ไม่มี Smart+" คืน `[]` (404 ของ endpoint เดิมยัง throw)
 - Error ของ TikTok: `detail` ขึ้นต้นด้วย code ตัวเลข (เช่น `40001: ...`) · การจับคู่ code → `AUTH`/`RATE_LIMIT` ยังไม่ได้ยืนยันกับหน้า error code ของ TikTok · `getAll` หยุดเมื่อหน้าว่าง และหยุดด้วย error เมื่อเกิน 100 หน้า
 
+**อัปเดต 13 ธ.ค. 2569: `analyze.tiktok` สร้าง proposal แล้ว (`toDrafts`)**
+- pick ที่ manager อนุมัติถูกแปลงเป็น proposal ต่อ ad group: `tiktok_set_adgroup_budget` (before `{budget, modify_time}` → after `{budget}`, `changePct` จาก candidate) และ `tiktok_pause_adgroup` (before `{status:'ENABLE', modify_time}` → after `{status:'DISABLE'}`) · target `{campaignId, adgroupId}` · ตัวเลขมาจาก candidate เท่านั้น · `modify_time` มาจาก ad group ที่ sync ในรอบเดียวกัน (ไม่พบ = ไม่ใส่) ให้ writer เช็ก EDITED_SINCE
+- pick `tiktok_set_campaign_budget` **ยังไม่สร้างการ์ด** (writer ยังเขียนระดับแคมเปญไม่ได้) → บันทึก log `analyze.pick_skipped` เหตุผล `campaign budget writes not supported yet` (pipeline ยังไม่มีช่องบันทึก "ข้าม" ใน trace จึง log เป็น event แทน)
+- mock (`tools/mock-platforms`) มี `POST adgroup/update/` และ `POST adgroup/status/update/` (DELETE ถูกปฏิเสธ 40002) เก็บสถานะในหน่วยความจำ และ `adgroup/get/` สะท้อนค่าที่เปลี่ยน
+
 **เช็กลิสต์ตอนได้ token จริงครั้งแรก**
 - [ ] ยืนยัน error code (`40001`, `40002`, `40105` = AUTH · `40100`, `40133` = RATE_LIMIT) กับหน้า error code ของ TikTok
 - [ ] ยืนยัน `page_size` สูงสุดของ `smart_plus/*` (เราส่ง 1000) และ endpoint เดิม

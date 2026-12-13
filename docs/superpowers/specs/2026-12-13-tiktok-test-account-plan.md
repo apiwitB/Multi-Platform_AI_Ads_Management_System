@@ -127,7 +127,15 @@
 - sandbox จำกัด 1 req/s: worker หน่วง 1.1 วินาทีก่อน POST ใน sandbox (`apps/worker/src/index.ts`)
 - สถานะ sandbox หลังทดสอบ: TEST-A/AG1 งบ 600 (ที่เหลือ 500/300 เหมือนเดิม) ทุกตัว ENABLE
 - `audit_log` มีอยู่แล้วผ่าน `transition()` · **`platform_calls` เพิ่มแล้ว** (migration 0015 + RLS 0016): execute job บันทึก read / mutate / read_back ทั้ง Google และ TikTok, token ถูกตัดออก · ทดสอบบน sandbox: คืนงบ TEST-A/AG1 600→500 ได้ 3 แถวครบ ไม่มี token ในแถวไหนเลย
-- ยังไม่ได้: log ของ sync/analyze ลง `platform_calls` · `toDrafts` ของ TikTok analyze · งบระดับแคมเปญ · Smart+
+- ยังไม่ได้: log ของ sync/analyze ลง `platform_calls` · งบระดับแคมเปญ · Smart+
+
+### ครบวงจร (13 ธ.ค. 2569) — `toDrafts` ของ TikTok + A4
+
+- analyze TikTok สร้าง proposal แล้ว: งบ ad group (`before {budget, modify_time}`) และหยุด ad group (`before {status, modify_time}`) · entity key `tt-ag-<adgroupId>` (ad group ละ 1 proposal ที่เปิดอยู่, ไม่ชนกับ key ของ Google) · งบแคมเปญข้ามพร้อม log `analyze.pick_skipped`
+- แก้เพิ่ม: proposal จาก analyze เก็บ `run_id` แล้ว (เดิม Google ก็ไม่เก็บ ทำให้ย้อนจาก proposal ไป run ไม่ได้)
+- mock-platforms รับ POST `adgroup/update/` และ `adgroup/status/update/` (เก็บ state ในหน่วยความจำ) · id ของ mock เป็นตัวเลขเหมือนของจริง
+- A4 ✅ รันกับ mock (AI mock): analyze → 2 proposal (Good group 1000→1200, หยุด Bad group) → การ์ด `card.create` เข้า outbox → อนุมัติ → execute → applied ทั้งคู่ · อ่านกลับตรง · `platform_calls` ครบ read/mutate/read_back
+- AI จริง (OpenAI) กับ TikTok ยังไม่ได้ลอง: sandbox ไม่มีตัวเลขให้ AI วิเคราะห์
 
 ## ลำดับที่แนะนำ
 
