@@ -23,7 +23,7 @@
 | production `business-api.tiktok.com` | `code 40105` token ไม่ถูกต้อง |
 | sandbox `sandbox-ads.tiktok.com` | `code 0` OK |
 
-- **เป็น sandbox จริง: Sandbox ยังใช้ได้** (ต่างจากที่เอกสาร 04 §6 บันทึกไว้) → ต้องตั้ง `TIKTOK_API_BASE=https://sandbox-ads.tiktok.com/open_api`
+- **เป็น sandbox จริง** · Sandbox เลิกใช้แล้วแต่ยังไม่ถูกลบ: แอปเดิมที่ผูกไว้ยังใช้ได้บน v1.3 (Smart+ เป็น v2 จึงทดสอบใน sandbox ไม่ได้) → ต้องตั้ง `TIKTOK_API_BASE=https://sandbox-ads.tiktok.com/open_api`
 - ชื่อ `baanpoolvillaTest_adsManager` · สกุลเงิน THB · ประเทศ TH · ยอดเงิน 0
 - **timezone `Asia/Singapore` (UTC+8) ไม่ใช่ Asia/Bangkok (UTC+7)** → รายงานรายวันของ TikTok ตัดวันตามเวลาสิงคโปร์ ขั้น S3 ต้องเช็กว่าวันที่ใน `daily_metrics` ตรงกับ Ads Manager และ `ad_accounts.timezone` ต้องตั้งเป็น `Asia/Singapore`
 - สถานะ `STATUS_PENDING_CONFIRM` (บัญชียังรอยืนยัน) → ต้องดูว่าสร้างแคมเปญได้ไหมก่อนขั้น 2

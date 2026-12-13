@@ -60,7 +60,7 @@ interface PlatformWriter {
 
 ## 6. TikTok
 - Base `https://business-api.tiktok.com/open_api/v1.3` · header `Access-Token`
-- **อัปเดต 13 ธ.ค. 2569: Sandbox ยังใช้ได้จริง** — token sandbox ยิง `advertiser/info/` ที่ `https://sandbox-ads.tiktok.com/open_api` ได้ `code 0` (ที่ base production ได้ 40105) ใช้ sandbox สำหรับ demo/ทดสอบ (ดู docs/superpowers/specs/2026-12-13-tiktok-test-account-plan.md) · บัญชี sandbox timezone เป็น Asia/Singapore
+- **อัปเดต 13 ธ.ค. 2569: Sandbox เลิกใช้แล้ว (ไม่เปิดให้แอปใหม่) แต่ยังไม่ถูกลบ** แอปเดิมที่ผูกกับ sandbox ยังใช้ได้บน API **v1.3** เท่านั้น · Smart+ เป็นของ v2 จึงไม่มีใน sandbox (sandbox ตอบ 404 ที่ `smart_plus/*`) · token sandbox ยิง `advertiser/info/` ที่ `https://sandbox-ads.tiktok.com/open_api` ได้ `code 0` (ที่ base production ได้ 40105) ใช้ sandbox สำหรับ demo/ทดสอบ (ดู docs/superpowers/specs/2026-12-13-tiktok-test-account-plan.md) · บัญชี sandbox timezone เป็น Asia/Singapore
 - ~~Sandbox เลิกใช้แล้ว (1 ธ.ค. 2569 ตามหน้า Sandbox accounts ของ TikTok)~~ (บันทึกเดิม) — demo ใช้ ad account ทดสอบบน production ที่แยกจากบัญชีลูกค้า จ่ายแบบ prepaid ยอด 0 (ยิงโฆษณาไม่ได้แม้มีคำสั่งเปิด) · ได้ token ผ่าน OAuth ของ app (`TIKTOK_APP_ID`/`TIKTOK_APP_SECRET` แลก `auth_code` เป็น long-term token) · ใน `APP_MODE=demo` adapter ต้องปฏิเสธ `advertiser_id` ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ทั้งอ่านและเขียน
 - Sync: `campaign/get/`, `adgroup/get/`, `report/integrated/get/` (BASIC, AUCTION_ADGROUP, stat_time_day)
 - ทุก response: `code===0` เท่านั้นที่สำเร็จ
@@ -80,7 +80,7 @@ interface PlatformWriter {
 
 **ทำไมต้องรองรับ:** ตั้งแต่ **1 ม.ค. 2570 (2027)** `/campaign/create/`, `/campaign/copy/task/create/`, `/adgroup/create/`, `/ad/create/`, `/ad/aco/create/` จะสร้าง/คัดลอกแคมเปญ manual แบบเดิม (ที่ไม่ใช่ Search) ไม่ได้อีกสำหรับเป้าหมาย Sales, App Promotion, Lead Generation แคมเปญใหม่จะเป็น Upgraded Smart+ เกือบหมด กฎ legacy ที่ "ห้ามแตะ Smart+" (`legacy/n8n/code/tiktok-build-candidates.js`) จะทำให้ระบบแทบไม่มีอะไรให้ดูแล → **ต้องเปลี่ยนเป็นรองรับ Upgraded Smart+** (การเปลี่ยนนี้ต่างจาก legacy โดยตั้งใจ)
 
-Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` · header `Access-Token` · ต้องมี `advertiser_id` ทุกครั้ง
+Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` (ตามเอกสารที่อ่าน 11 ธ.ค.) · ⚠️ 13 ธ.ค.: ผู้ใช้แจ้งว่า Smart+ อยู่ใน **v2** — ต้องยืนยัน path/เวอร์ชันกับบัญชี production ก่อนพึ่ง Smart+ (ตอนนี้ client เรียก `v1.3/smart_plus/*` และถือ 404 ว่าไม่มี Smart+) · header `Access-Token` · ต้องมี `advertiser_id` ทุกครั้ง
 
 | กลุ่ม | Endpoint | เราใช้ไหม |
 |---|---|---|
