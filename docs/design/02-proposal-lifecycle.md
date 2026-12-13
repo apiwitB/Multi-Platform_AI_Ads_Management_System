@@ -103,8 +103,7 @@ Queue `execute` · jobId = proposal_id (BullMQ กันซ้ำ) · attempts =
    error ชัดเจน (4xx validation, permission) → failed
    timeout / 5xx / network                   → ไปข้อ 11 (ไม่ยิงซ้ำ)
 11 back = writer.readBack(proposal)          → platform_calls(step=read_back)
-   (ทำแล้วสำหรับ execute job ทั้ง Google/TikTok: บันทึกแบบ best-effort ล้มเหลวไม่กระทบผลและไม่ยิงซ้ำ)
-   TODO: sync/analyze ยังไม่บันทึก platform_calls (step=sync)
+   (ทำแล้วสำหรับ execute job ทั้ง Google/TikTok: บันทึกแบบ best-effort ล้มเหลวไม่กระทบผลและไม่ยิงซ้ำ · analyze/sync บันทึก step=sync ผ่าน `withCallLog` ใน worker พร้อม run_id และเก็บเฉพาะจำนวนแถว)
    matchesAfter(back) → applied (result=back)
    ไม่ตรง → failed (UNVERIFIED)
 12 audit_log(proposal.applied/failed/stale, before=live, after=back)

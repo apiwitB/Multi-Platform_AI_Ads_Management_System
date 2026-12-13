@@ -77,7 +77,7 @@ Indexes สำคัญ:
 ## 7. ความปลอดภัย / การปฏิบัติการ
 | ตาราง | คอลัมน์ | หมายเหตุ |
 |---|---|---|
-| `platform_calls` | id, org_id, proposal_id?, run_id?, platform, step (read/validate/mutate/read_back/sync), method, url (ไม่มี token), request jsonb (redacted), response jsonb (ตัดที่ 64KB), http_status, ok, error_code, duration_ms, at | หลักฐานทุกการยิง · **สร้างแล้ว** (migration `0015_overrated_warbound` + RLS `0016_platform_calls_rls`) · helper `recordPlatformCall` ใน `@ads/db` redact token/ตัด response 64KB · ตอนนี้บันทึกเฉพาะ execute job |
+| `platform_calls` | id, org_id, proposal_id?, run_id?, platform, step (read/validate/mutate/read_back/sync), method, url (ไม่มี token), request jsonb (redacted), response jsonb (ตัดที่ 64KB), http_status, ok, error_code, duration_ms, at | หลักฐานทุกการยิง · **สร้างแล้ว** (migration `0015_overrated_warbound` + RLS `0016_platform_calls_rls`) · helper `recordPlatformCall` ใน `@ads/db` redact token/ตัด response 64KB · บันทึกจาก execute job (read/mutate/read_back) และ analyze/sync (step `sync`: มี `run_id`, response เก็บเฉพาะจำนวนแถว `{rows:n}` ไม่เก็บ payload) |
 | `audit_log` | id, org_id, at, actor_type, actor_id, actor_name, action (proposal.applied, settings.updated, kill_switch.on, credential.updated, login…), target_type, target_id, before jsonb, after jsonb, ip | **append-only**: `REVOKE UPDATE, DELETE` จาก role แอป + trigger กัน |
 | `settings` | org_id, scope (org/account), ad_account_id?, values jsonb, version int, updated_by, updated_at | validate ด้วย Zod ก่อนเขียน |
 | `settings_history` | id, org_id, scope, ad_account_id, version, values, updated_by, at | |

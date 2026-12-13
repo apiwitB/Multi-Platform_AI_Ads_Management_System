@@ -6,6 +6,7 @@ import type { TikTokClient } from '@ads/clients';
 import { PlatformError } from '@ads/shared';
 
 const fakeState = vi.hoisted(() => ({ current: undefined as undefined | { module: Record<string, (...a: unknown[]) => unknown> } }));
+const platformCalls = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
 vi.mock('@ads/db', async (importOriginal) => {
   const call = (name: string) => (...a: unknown[]) => fakeState.current!.module[name]!(...a);
@@ -14,6 +15,7 @@ vi.mock('@ads/db', async (importOriginal) => {
     withOrg: call('withOrg'),
     loadOrgSettings: call('loadOrgSettings'),
     createProposalDraft: call('createProposalDraft'),
+    recordPlatformCall: async (_db: unknown, row: Record<string, unknown>) => { platformCalls.push(row); },
   };
 });
 
@@ -134,6 +136,7 @@ async function run(opts: { tiktok?: ReturnType<typeof fakeTikTok>; isTest?: bool
   const settings = { ...OrgSettingsSchema.parse({}), enable_tiktok: true };
   const fake = makeFakeDb({ account, settings });
   fakeState.current = fake as unknown as typeof fakeState.current;
+  platformCalls.length = 0;
   const tiktok = opts.tiktok ?? fakeTikTok();
   const ai = 'summary' in opts ? aiFetch(opts.extraPick, opts.summary) : aiFetch(opts.extraPick);
   const deps = { db: fake.db, google: null, tiktok, openai: { apiKey: 'test', fetchImpl: ai.fetchImpl }, appMode: opts.appMode ?? 'demo' as const, now: () => NOW };
@@ -221,6 +224,23 @@ describe('runAnalyzeTikTok', () => {
     expect(finalRun.status).toBe('failed');
     expect(String(finalRun.error)).toMatch(/^sync failed: /);
     expect(log.inserts.filter((i) => i.table === 'ai_calls')).toHaveLength(0);
+  });
+
+  it('records every sync read in platform_calls (step sync, run id, row count only)', async () => {
+    const { outcome } = await run();
+    expect(platformCalls.length).toBeGreaterThan(0);
+    for (const row of platformCalls) {
+      expect(row).toMatchObject({ orgId: 'org', runId: outcome.runId, platform: 'tiktok', step: 'sync', method: 'GET', ok: true });
+      expect(row.response).toEqual({ rows: expect.any(Number) });
+      expect(String(row.url)).toMatch(/^tiktok:/);
+    }
+    expect(platformCalls.map((r) => (r.request as { path: string }).path)).toContain('report/integrated/get/');
+  });
+
+  it('a failed sync read is recorded with the PlatformError code and the run still fails', async () => {
+    const { outcome } = await run({ tiktok: fakeTikTok({ code: 40001 }) });
+    expect(outcome.detail).toBe('sync_failed');
+    expect(platformCalls[0]).toMatchObject({ runId: outcome.runId, step: 'sync', ok: false, errorCode: 'AUTH', httpStatus: 200 });
   });
 
   it('demo + non-test account -> failed with the ready() message and no TikTok call', async () => {

@@ -71,6 +71,8 @@ async function main(): Promise<void> {
     db: db as AppDb,
     google,
     tiktok,
+    tiktokBaseUrl: env.TIKTOK_API_BASE,
+    tiktokVersion: env.TIKTOK_API_VERSION,
     openai: env.OPENAI_API_KEY
       ? {
           apiKey: env.OPENAI_API_KEY,

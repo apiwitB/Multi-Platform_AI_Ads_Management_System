@@ -10,6 +10,7 @@ import {
 } from '@ads/engine';
 import { createHash } from 'node:crypto';
 import type { OrgSettings } from '@ads/config';
+import { withCallLog } from '../shared/call-log.js';
 import { bangkokDay } from '../shared/dates.js';
 import { aiOutputForStorage } from './ai-output.js';
 import { emptyTrace, markDraftFailed, markProposal, mergeDropped, roundTrace, type Trace } from './trace.js';
@@ -20,6 +21,9 @@ export interface AnalyzeDeps {
   db: AppDb;
   google: GoogleAdsClient | null;
   tiktok?: TikTokClient | null;
+  /** Only used to build the url recorded in platform_calls (step 'sync'); falls back to `tiktok:<path>`. */
+  tiktokBaseUrl?: string;
+  tiktokVersion?: string;
   openai: { apiKey: string; model?: string; baseUrl?: string; fetchImpl?: typeof fetch; freeModels?: string[] } | null;
   aiDailyBudgetUsd?: number;
   appMode?: 'demo' | 'production';
@@ -207,7 +211,19 @@ export async function runAnalyze<C extends { candidate_id: string; kind: string;
     }
   }
 
-  const ctx: AnalyzeCtx = { deps, orgId: args.orgId, account: acc, settings, window, runId: run.id, now };
+  // Every platform read of this run is recorded in platform_calls (step 'sync', run_id). Analyze never mutates, so only reads are wrapped.
+  const logOpts = { db: deps.db, orgId: args.orgId, runId: run.id };
+  const tiktokUrl = (path: unknown) => (deps.tiktokBaseUrl && deps.tiktokVersion ? `${deps.tiktokBaseUrl.replace(/\/+$/, '')}/${deps.tiktokVersion}/${String(path)}` : `tiktok:${String(path)}`);
+  const loggedDeps: AnalyzeDeps = {
+    ...deps,
+    google: deps.google
+      ? withCallLog(deps.google, { ...logOpts, platform: 'google', methods: ['search'], describe: (_m, a) => ({ httpMethod: 'POST', url: `https://googleads.googleapis.com/customers/${String(a[0])}/googleAds:searchStream`, request: { query: a[1] } }) })
+      : null,
+    tiktok: deps.tiktok
+      ? withCallLog(deps.tiktok, { ...logOpts, platform: 'tiktok', methods: ['get', 'getAll'], describe: (_m, a) => ({ httpMethod: 'GET', url: tiktokUrl(a[0]), request: { path: a[0], params: a[1] } }) })
+      : null,
+  };
+  const ctx: AnalyzeCtx = { deps: loggedDeps, orgId: args.orgId, account: acc, settings, window, runId: run.id, now };
   const notReady = adapter.ready(ctx);
   if (notReady !== null) {
     await finish('failed', { error: notReady.message });

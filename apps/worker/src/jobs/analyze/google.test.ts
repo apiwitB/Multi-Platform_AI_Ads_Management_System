@@ -13,6 +13,7 @@ vi.mock('@ads/db', async (importOriginal) => {
     withOrg: call('withOrg'),
     loadOrgSettings: call('loadOrgSettings'),
     createProposalDraft: call('createProposalDraft'),
+    recordPlatformCall: async () => undefined,
   };
 });
 
