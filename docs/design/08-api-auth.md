@@ -46,7 +46,7 @@ DTO/validation ใช้ Zod schema จาก `@ads/config`/`@ads/shared` (ไ�
 | GET | `/runs?type=sync|analysis&platform&cursor` · `/runs/:id` | viewer | + candidates (พร้อม outcome), funnel, ai_calls (`?include=output` ถึงจะได้ `output`), เหตุผลที่ข้าม |
 | GET | `/insights/ai-track-record?platform&days=90` | viewer | ผลงาน AI ต่อ platform × change_type จาก `source='ai'` (ดู 09 §10) |
 | GET | `/insights/performance?account_id&level&range=7|30|90&campaign_id&ad_group_id&status&match_type&q&waste=1` | viewer | ข้อมูลโฆษณาตามระดับ `campaign`/`ad_group`/`keyword`/`search_term` + ตัวเลือกตัวกรอง + ผลรวม (ดู 09 §11) |
-| POST | `/runs/force` `{platform, account_id}` | operator | enqueue analyze force |
+| POST | `/runs/force` `{account_id}` | operator | enqueue analyze force (เฉพาะ google/tiktok; Meta → 404) |
 | GET | `/connections` | viewer | สถานะ credential ต่อแพลตฟอร์ม + SmartBoss heartbeat (ไม่คืนค่า secret) |
 | PUT | `/connections/:platform` | admin | บันทึก credential (เข้ารหัส) |
 | POST | `/connections/:platform/test` | operator | เรียก `testConnection` ต่อบัญชี |

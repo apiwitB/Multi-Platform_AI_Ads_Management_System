@@ -24,7 +24,7 @@ API: `/dashboard/summary`, `/metrics`, `/proposals?status=pending`
 ### 3. ประวัติการรัน `/runs`
 - รายการ sync/analysis: เวลา, แพลตฟอร์ม, บัญชี, trigger, สถานะ, เหตุผลที่ข้าม, candidates → valid → การ์ด, ค่า AI
 - Detail: แหล่งข้อมูลที่ตรวจ (GA4/GSC/GTM), candidates + protected (เหตุผล), ผล AI แต่ละ stage (input/output พับได้), ข้อเสนอที่ถูกทิ้ง + invalid_reason
-- ปุ่ม "วิเคราะห์ตอนนี้" (operator)
+- ปุ่ม "วิเคราะห์ตอนนี้" (operator) — เลือกบัญชี Google หรือ TikTok (Meta ยังไม่มี analyzer)
 
 ### 4. บัญชี/แคมเปญ `/accounts`, `/campaigns/[id]`
 - บัญชี: แพลตฟอร์ม, external id, สกุลเงิน, is_test, enabled, sync ล่าสุด

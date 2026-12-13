@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { and, desc, eq, getTableColumns, lt, or } from 'drizzle-orm';
-import { runFunnel } from './run-view.js';
+import { and, desc, eq, getTableColumns, inArray, lt, or } from 'drizzle-orm';
+import { FORCE_RUN_PLATFORMS, runFunnel } from './run-view.js';
 import { adAccounts, aiCalls, analysisRuns, candidates, withOrg, type DbHandle } from '@ads/db';
 import type { Queue } from 'bullmq';
 import { SYSTEM_QUEUE } from '../tokens.js';
@@ -28,8 +28,8 @@ export class RunsController {
     const user = requireRole(req.user, ['operator', 'admin', 'owner']);
     if (!body || typeof body.account_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.account_id)) throw new BadRequestException('account_id must be a UUID');
     const accountId = body.account_id;
-    const [account] = await withOrg(this.handle.db, user.orgId, (tx) => tx.select().from(adAccounts).where(and(eq(adAccounts.id, accountId), eq(adAccounts.platform, 'google'), eq(adAccounts.enabled, true))).limit(1));
-    if (!account) throw new NotFoundException('Google account not found');
+    const [account] = await withOrg(this.handle.db, user.orgId, (tx) => tx.select().from(adAccounts).where(and(eq(adAccounts.id, accountId), inArray(adAccounts.platform, [...FORCE_RUN_PLATFORMS]), eq(adAccounts.enabled, true))).limit(1));
+    if (!account) throw new NotFoundException('account not found or platform has no analyzer');
     const job = await this.systemQueue.add('analysis.force', { orgId: user.orgId, adAccountId: account.id }, { removeOnComplete: 100, removeOnFail: 100 });
     return { queued: true, job_id: job.id };
   }

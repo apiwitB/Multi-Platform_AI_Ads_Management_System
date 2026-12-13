@@ -23,3 +23,6 @@ export function runFunnel(cands: Array<{ outcome: string }>, droppedUnknown: unk
     hasTrace: picked > 0 || Array.isArray(droppedUnknown),
   };
 }
+
+/** Platforms that have an analyzer adapter in the worker (Meta has none yet). */
+export const FORCE_RUN_PLATFORMS = ['google', 'tiktok'] as const;
