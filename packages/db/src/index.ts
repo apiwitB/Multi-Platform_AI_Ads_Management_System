@@ -7,3 +7,4 @@ export * from './outbox.js';
 export * from './proposals.js';
 export * from './guard-alerts.js';
 export * from './measurements.js';
+export * from './platform-calls.js';

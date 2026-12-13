@@ -103,12 +103,16 @@ Queue `execute` · jobId = proposal_id (BullMQ กันซ้ำ) · attempts =
    error ชัดเจน (4xx validation, permission) → failed
    timeout / 5xx / network                   → ไปข้อ 11 (ไม่ยิงซ้ำ)
 11 back = writer.readBack(proposal)          → platform_calls(step=read_back)
+   (ทำแล้วสำหรับ execute job ทั้ง Google/TikTok: บันทึกแบบ best-effort ล้มเหลวไม่กระทบผลและไม่ยิงซ้ำ)
+   TODO: sync/analyze ยังไม่บันทึก platform_calls (step=sync)
    matchesAfter(back) → applied (result=back)
    ไม่ตรง → failed (UNVERIFIED)
 12 audit_log(proposal.applied/failed/stale, before=live, after=back)
 13 outbox: card.update(status), message (สรุปผล), ถ้า is_auto && undoable → สร้าง proposal undo (draft→pending)
 14 ถ้า applied → platform_changes insert (กัน cooldown) + ตั้งเวลา measure วันที่ 7/14
 ```
+
+**TikTok (13 ธ.ค. 2569):** ใช้ขั้นเดียวกับ Google ทุกข้อ (1–11) — แยกสาขาตาม `ad_accounts.platform` ตั้งแต่ข้อ 6: อ่านด้วย `readTikTokLive` → `compareTikTok` → `buildTikTokMutation` → `assertAllowedTikTok` → `mutation_sent_at` → `applyTikTok` ครั้งเดียว → read-back → `matchesAfterTikTok` · ขอบเขตเฉพาะ ad group (งบ/หยุด/เปิดคืน) · stale เพิ่ม: `LAST_ADGROUP`, `EDITED_SINCE`, `SMART_PLUS` · ไม่มี credential TikTok → `failed READ_FAILED`
 
 ### Crash recovery
 - worker ตายระหว่าง 4–11: reconcile เจอ `executing` ที่ `claimed_at < now()-10m`

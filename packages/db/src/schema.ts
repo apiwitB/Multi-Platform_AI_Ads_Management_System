@@ -223,6 +223,30 @@ export const proposalEvents = pgTable(
   (t) => [index('proposal_events_proposal_idx').on(t.proposalId, t.at)],
 );
 
+/** Evidence for every platform call the execute job makes (docs/design/01 §7). URL has no token; request is redacted; response is capped at 64KB. */
+export const platformCalls = pgTable(
+  'platform_calls',
+  {
+    id,
+    orgId: orgId(),
+    proposalId: uuid('proposal_id').references(() => proposals.id),
+    runId: uuid('run_id'),
+    platform: platformEnum('platform').notNull(),
+    /** read | validate | mutate | read_back | sync */
+    step: text('step').notNull(),
+    method: text('method').notNull(),
+    url: text('url').notNull(),
+    request: jsonb('request'),
+    response: jsonb('response'),
+    httpStatus: integer('http_status'),
+    ok: boolean('ok').notNull(),
+    errorCode: text('error_code'),
+    durationMs: integer('duration_ms').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('platform_calls_org_at_idx').on(t.orgId, t.at), index('platform_calls_proposal_idx').on(t.proposalId)],
+);
+
 /** Append-only. Enforced by a trigger in the custom migration (rls_audit). */
 export const auditLog = pgTable(
   'audit_log',

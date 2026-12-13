@@ -6,6 +6,7 @@ import {
   fetchTikTokAdGroups,
   fetchTikTokCampaigns,
 } from './tiktok.js';
+import { readTikTokLive } from './tiktok-read.js';
 
 type Handler = (url: URL, init: RequestInit) => unknown;
 
@@ -321,5 +322,28 @@ describe('TikTok rate limiting', () => {
     expect(err.code).toBe('PERMISSION');
     expect(calls.length).toBe(0);
     expect(sleeps).toEqual([]);
+  });
+});
+
+describe('readTikTokLive', () => {
+  const rows = [
+    { adgroup_id: '11', operation_status: 'ENABLE', budget: 500, budget_mode: 'BUDGET_MODE_DAY', modify_time: '2026-12-01 10:00:00' },
+    { adgroup_id: '12', operation_status: 'ENABLE', budget: 100 },
+    { adgroup_id: '13', operation_status: 'DISABLE', budget: 100 },
+  ];
+  it('one GET filtered by campaign; finds the ad group and counts enabled siblings', async () => {
+    const f = fake(() => ok(rows));
+    const live = await readTikTokLive(mk(f.fetchImpl), { advertiserId: '7000000000000000001', campaignId: '42', adgroupId: '11' });
+    expect(live).toEqual({
+      exists: true, budget: 500, budgetMode: 'BUDGET_MODE_DAY', operationStatus: 'ENABLE',
+      modifyTime: '2026-12-01 10:00:00', isSmartPlus: false, enabledSiblings: 1,
+    });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.init.method).toBe('GET');
+    expect(JSON.parse(f.calls[0]!.url.searchParams.get('filtering')!)).toEqual({ campaign_ids: ['42'] });
+  });
+  it('not found -> exists false', async () => {
+    const f = fake(() => ok(rows));
+    expect(await readTikTokLive(mk(f.fetchImpl), { advertiserId: '7000000000000000001', campaignId: '42', adgroupId: '99' })).toEqual({ exists: false });
   });
 });

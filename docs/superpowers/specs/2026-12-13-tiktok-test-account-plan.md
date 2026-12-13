@@ -111,6 +111,24 @@
 
 ทุกข้อต้องมีหลักฐานใน `platform_calls`, `proposal_events`, `audit_log` (กฎข้อ 7)
 
+### ผลขั้น 4 (13 ธ.ค. 2569) — writer ตาม `2026-12-13-tiktok-writer.md`, รัน `runExecute` จริงบน sandbox
+
+| ข้อ | ผล | POST |
+|---|---|---|
+| W1 งบ TEST-A/AG1 500→600 | ✅ applied · อ่านกลับ 92 field เปลี่ยนแค่ `budget` + `modify_time` → **`adgroup/update/` ส่งแค่ budget ไม่ล้าง field อื่น** (ปิดคำถามค้าง) | 1 |
+| W2a หยุด TEST-A/AG2 | ✅ applied | 1 |
+| W2b หยุด TEST-A/AG1 (ตัวสุดท้ายที่เปิด) | ✅ stale `LAST_ADGROUP` | 0 |
+| W3 เปิด TEST-A/AG2 คืน | ✅ applied | 1 |
+| W4 before ไม่ตรงของจริง (450 vs 500) | ✅ stale `STALE_VALUE` | 0 |
+| W5 kill switch | ✅ `blocked_kill_switch` proposal ยัง approved (หมดอายุเอง) | 0 |
+| W6 +35% | ✅ stale `POLICY_DENIED MAX_CHANGE` (เพดาน 20%) | 0 |
+
+- `proposal_events` ครบทุกตัว (`approved>executing>applied/stale`) · proposal ทดสอบสร้างตรงใน DB + `transition()` ไม่ส่งการ์ด SmartBoss · แถว outbox `card.update` 6 แถวตั้งเป็น `cancelled`
+- sandbox จำกัด 1 req/s: worker หน่วง 1.1 วินาทีก่อน POST ใน sandbox (`apps/worker/src/index.ts`)
+- สถานะ sandbox หลังทดสอบ: TEST-A/AG1 งบ 600 (ที่เหลือ 500/300 เหมือนเดิม) ทุกตัว ENABLE
+- `audit_log` มีอยู่แล้วผ่าน `transition()` · **`platform_calls` เพิ่มแล้ว** (migration 0015 + RLS 0016): execute job บันทึก read / mutate / read_back ทั้ง Google และ TikTok, token ถูกตัดออก · ทดสอบบน sandbox: คืนงบ TEST-A/AG1 600→500 ได้ 3 แถวครบ ไม่มี token ในแถวไหนเลย
+- ยังไม่ได้: log ของ sync/analyze ลง `platform_calls` · `toDrafts` ของ TikTok analyze · งบระดับแคมเปญ · Smart+
+
 ## ลำดับที่แนะนำ
 
 0 → 1 → 2 (สร้างแคมเปญทดสอบใน Ads Manager) → 3 → ออกแบบ writer (spec แยก) → 4

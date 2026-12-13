@@ -50,6 +50,21 @@ async function main(): Promise<void> {
       })
     : null;
 
+  // TikTok writer config: same env and allowlist as the read client (iron rule #9). The only POST path to TikTok.
+  const tiktokWrite = env.TIKTOK_ACCESS_TOKEN
+    ? {
+        baseUrl: env.TIKTOK_API_BASE,
+        version: env.TIKTOK_API_VERSION,
+        accessToken: env.TIKTOK_ACCESS_TOKEN,
+        allowAdvertiser: (id: string) => (env.APP_MODE === 'demo' ? env.TIKTOK_TEST_ADVERTISER_IDS.includes(id) : true),
+        // The POST does not share the read client's throttle: in the sandbox (1 request/s) wait before it
+        // so the write is not rejected with 40100 right after the live read.
+        ...(env.TIKTOK_API_BASE.includes('sandbox-ads.tiktok.com')
+          ? { fetchImpl: (async (input, init) => { await new Promise((r) => setTimeout(r, 1100)); return fetch(input, init); }) as typeof fetch }
+          : {}),
+      }
+    : null;
+
   const execQueue = new Queue(QUEUE_EXECUTE, { connection });
 
   const analyzeDeps: AnalyzeDeps = {
@@ -173,7 +188,7 @@ async function main(): Promise<void> {
     QUEUE_EXECUTE,
     async (job) => {
       const data = job.data as ExecuteJob;
-      return runExecute({ db, google, appMode: env.APP_MODE, globalKillSwitch: env.GLOBAL_KILL_SWITCH }, data);
+      return runExecute({ db, google, tiktok, tiktokWrite, appMode: env.APP_MODE, globalKillSwitch: env.GLOBAL_KILL_SWITCH }, data);
     },
     { connection, concurrency: 1 }, // one execute at a time: keeps per-account writes ordered (docs/design/03)
   );

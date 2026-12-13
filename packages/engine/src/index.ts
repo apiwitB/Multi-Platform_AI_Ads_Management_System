@@ -17,3 +17,5 @@ export * from './ai/tiktok-summary.js';
 export * from './ai/cost.js';
 export type { ZodType } from 'zod';
 export * from './rules/measure.js';
+export * from './rules/tiktok-compare.js';
+export * from './policy/assert-allowed-tiktok.js';

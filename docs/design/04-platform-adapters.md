@@ -64,6 +64,15 @@ interface PlatformWriter {
 - ~~Sandbox เลิกใช้แล้ว (1 ธ.ค. 2569 ตามหน้า Sandbox accounts ของ TikTok)~~ (บันทึกเดิม) — demo ใช้ ad account ทดสอบบน production ที่แยกจากบัญชีลูกค้า จ่ายแบบ prepaid ยอด 0 (ยิงโฆษณาไม่ได้แม้มีคำสั่งเปิด) · ได้ token ผ่าน OAuth ของ app (`TIKTOK_APP_ID`/`TIKTOK_APP_SECRET` แลก `auth_code` เป็น long-term token) · ใน `APP_MODE=demo` adapter ต้องปฏิเสธ `advertiser_id` ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ทั้งอ่านและเขียน
 - Sync: `campaign/get/`, `adgroup/get/`, `report/integrated/get/` (BASIC, AUCTION_ADGROUP, stat_time_day)
 - ทุก response: `code===0` เท่านั้นที่สำเร็จ
+- **Writer (13 ธ.ค. 2569, `packages/execute/src/tiktok-writer.ts`)** — ขอบเขตเฉพาะ ad group แบบ manual (ไม่ใช่ Smart+) · POST ได้เฉพาะ 2 path นี้ (policy `assertAllowedTikTok` whitelist, ที่เหลือ deny `PATH`):
+
+  | change_type | endpoint (POST) | body |
+  |---|---|---|
+  | `tiktok_set_adgroup_budget` | `adgroup/update/` | `{advertiser_id, adgroup_id, budget}` เท่านั้น |
+  | `tiktok_pause_adgroup` | `adgroup/status/update/` | `{advertiser_id, adgroup_ids:[id], operation_status:'DISABLE'}` |
+  | `tiktok_enable_adgroup` (undo เท่านั้น) | `adgroup/status/update/` | `{…, operation_status:'ENABLE'}` |
+
+  ไม่ retry · `code≠0` = ปฏิเสธชัดเจน (status = HTTP จริง) · network error / HTTP 5xx = ไม่แน่ใจ → read-back · ห้าม `DELETE` · ตรวจ allowlist `TIKTOK_TEST_ADVERTISER_IDS` ก่อนยิง · ยังไม่ทำ: งบระดับแคมเปญ, Smart+ (`smart_plus/*`, ถูกปฏิเสธเป็น `POLICY_DENIED`/stale `SMART_PLUS`), สถานะระดับ ad/campaign · รูปแบบ request/response ยังไม่ได้ยืนยันกับ sandbox จริง (W1–W6 ใน spec)
 - เรื่องต้องยืนยันในบัญชีทดสอบ: `adgroup/update/` ส่งแค่ budget แล้ว field อื่นไม่ถูกล้าง (เอกสาร Smart+ บอกว่าเป็น incremental update แต่ยังไม่ได้ลองกับ endpoint เดิม)
 
 ### 6.1 Upgraded Smart+ (อ่านเอกสาร 11 ธ.ค. 2569)
