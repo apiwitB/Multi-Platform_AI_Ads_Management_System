@@ -60,7 +60,8 @@ interface PlatformWriter {
 
 ## 6. TikTok
 - Base `https://business-api.tiktok.com/open_api/v1.3` · header `Access-Token`
-- **Sandbox เลิกใช้แล้ว (1 ธ.ค. 2569 ตามหน้า Sandbox accounts ของ TikTok)** — demo ใช้ ad account ทดสอบบน production ที่แยกจากบัญชีลูกค้า จ่ายแบบ prepaid ยอด 0 (ยิงโฆษณาไม่ได้แม้มีคำสั่งเปิด) · ได้ token ผ่าน OAuth ของ app (`TIKTOK_APP_ID`/`TIKTOK_APP_SECRET` แลก `auth_code` เป็น long-term token) · ใน `APP_MODE=demo` adapter ต้องปฏิเสธ `advertiser_id` ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ทั้งอ่านและเขียน
+- **อัปเดต 13 ธ.ค. 2569: Sandbox ยังใช้ได้จริง** — token sandbox ยิง `advertiser/info/` ที่ `https://sandbox-ads.tiktok.com/open_api` ได้ `code 0` (ที่ base production ได้ 40105) ใช้ sandbox สำหรับ demo/ทดสอบ (ดู docs/superpowers/specs/2026-12-13-tiktok-test-account-plan.md) · บัญชี sandbox timezone เป็น Asia/Singapore
+- ~~Sandbox เลิกใช้แล้ว (1 ธ.ค. 2569 ตามหน้า Sandbox accounts ของ TikTok)~~ (บันทึกเดิม) — demo ใช้ ad account ทดสอบบน production ที่แยกจากบัญชีลูกค้า จ่ายแบบ prepaid ยอด 0 (ยิงโฆษณาไม่ได้แม้มีคำสั่งเปิด) · ได้ token ผ่าน OAuth ของ app (`TIKTOK_APP_ID`/`TIKTOK_APP_SECRET` แลก `auth_code` เป็น long-term token) · ใน `APP_MODE=demo` adapter ต้องปฏิเสธ `advertiser_id` ที่ไม่อยู่ใน `TIKTOK_TEST_ADVERTISER_IDS` ทั้งอ่านและเขียน
 - Sync: `campaign/get/`, `adgroup/get/`, `report/integrated/get/` (BASIC, AUCTION_ADGROUP, stat_time_day)
 - ทุก response: `code===0` เท่านั้นที่สำเร็จ
 - เรื่องต้องยืนยันในบัญชีทดสอบ: `adgroup/update/` ส่งแค่ budget แล้ว field อื่นไม่ถูกล้าง (เอกสาร Smart+ บอกว่าเป็น incremental update แต่ยังไม่ได้ลองกับ endpoint เดิม)
@@ -103,6 +104,7 @@ Endpoint ทั้งหมดอยู่ใต้ `/v1.3/smart_plus/` · heade
 - Report ดึง **30 วัน (D-30..D-1)** ไม่ใช่ช่วง sync 16 วันของ Google เพราะเช็ก learning นับผล 30 วัน (เหมือน legacy "TikTok Fetch Report 30 Days")
 - **ยังไม่สร้าง proposal**: ฝั่งเขียน TikTok ปิดอยู่ run จึงจบที่ `completed` + `skip_reason = proposals_disabled` เก็บ picks ของ AI และส่งข้อความสรุป 1 ข้อความ ไม่มีการ์ด · โค้ดต่อท้ายข้อความด้วยบรรทัด "ยังไม่สร้างการ์ด (TikTok ยังไม่เปิดให้แก้)" เสมอ (ทั้งข้อความจาก AI และข้อความสำรอง)
 - **Dashboard:** `daily_metrics` ของ TikTok เป็นระดับ ad group (`entity_level='adgroup'`, `budget_resource` = ad group id) · รายการแคมเปญบน dashboard รวม ad group ขึ้นเป็นแคมเปญแม่ (`parent_external_id`) · ชื่อแคมเปญยังไม่ได้เก็บใน `daily_metrics` จึงแสดง campaign id แทนชื่อ · pacing นับงบทีละ ad group · ยอดรวมบัญชีไม่เปลี่ยน
+- **Rate limit / Smart+ บน sandbox:** sandbox จำกัด 1 req/วินาทีต่อ app (ตอบ `40100`) → worker ตั้ง `minIntervalMs: 1100` เมื่อ base เป็น `sandbox-ads.tiktok.com` · `RATE_LIMIT` retry ได้ 3 ครั้ง backoff 1/2/4 วินาที (error อื่นไม่ retry, เช็ก allowlist ก่อนเสมอ) · `smart_plus/*` ตอบ HTTP 404 บน sandbox → ถือว่า "host นี้ไม่มี Smart+" คืน `[]` (404 ของ endpoint เดิมยัง throw)
 - Error ของ TikTok: `detail` ขึ้นต้นด้วย code ตัวเลข (เช่น `40001: ...`) · การจับคู่ code → `AUTH`/`RATE_LIMIT` ยังไม่ได้ยืนยันกับหน้า error code ของ TikTok · `getAll` หยุดเมื่อหน้าว่าง และหยุดด้วย error เมื่อเกิน 100 หน้า
 
 **เช็กลิสต์ตอนได้ token จริงครั้งแรก**

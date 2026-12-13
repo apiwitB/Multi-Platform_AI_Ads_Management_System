@@ -45,6 +45,8 @@ async function main(): Promise<void> {
         version: env.TIKTOK_API_VERSION,
         accessToken: env.TIKTOK_ACCESS_TOKEN,
         allowAdvertiser: env.APP_MODE === 'demo' ? (id) => env.TIKTOK_TEST_ADVERTISER_IDS.includes(id) : () => true,
+        // Sandbox allows 1 request/second per app (docs/design/04 §6).
+        minIntervalMs: env.TIKTOK_API_BASE.includes('sandbox-ads.tiktok.com') ? 1100 : 0,
       })
     : null;
 

@@ -7,6 +7,13 @@ export interface TikTokClientOptions {
   accessToken: string;
   allowAdvertiser: (id: string) => boolean;
   fetchImpl?: typeof fetch;
+  /** Minimum gap between consecutive request starts (ms). Default 0. The sandbox allows 1 req/s per app. */
+  minIntervalMs?: number;
+  /** Retries on RATE_LIMIT only, backoff 1000 * 2^attempt ms. Default 3. */
+  maxRetries?: number;
+  /** Test seams. Defaults: setTimeout / Date.now. */
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
 }
 
 export interface TikTokClient {
@@ -24,12 +31,45 @@ const MAX_PAGES = 100;
 
 export function createTikTokClient(o: TikTokClientOptions): TikTokClient {
   const doFetch = o.fetchImpl ?? fetch;
+  const minIntervalMs = o.minIntervalMs ?? 0;
+  const maxRetries = o.maxRetries ?? 3;
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = o.now ?? Date.now;
+
+  // Serialize request starts so they are >= minIntervalMs apart, even for concurrent callers.
+  let chain: Promise<void> = Promise.resolve();
+  let lastStart: number | null = null;
+  function throttle(): Promise<void> {
+    if (minIntervalMs <= 0) return Promise.resolve();
+    const mine = chain.then(async () => {
+      if (lastStart !== null) {
+        const wait = lastStart + minIntervalMs - now();
+        if (wait > 0) await sleep(wait);
+      }
+      lastStart = now();
+    });
+    chain = mine.catch(() => undefined);
+    return mine;
+  }
 
   async function get(path: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const advertiserId = String(params.advertiser_id ?? '');
+    // Allowlist check stays before any HTTP / throttle / retry.
     if (!advertiserId || !o.allowAdvertiser(advertiserId)) {
       throw new PlatformError('PERMISSION', 'tiktok', null, `advertiser ${advertiserId || '(none)'} is not in TIKTOK_TEST_ADVERTISER_IDS`, false);
     }
+    for (let attempt = 0; ; attempt++) {
+      await throttle();
+      try {
+        return await getOnce(path, params);
+      } catch (e) {
+        if (!(e instanceof PlatformError) || e.code !== 'RATE_LIMIT' || attempt >= maxRetries) throw e;
+        await sleep(1000 * 2 ** attempt);
+      }
+    }
+  }
+
+  async function getOnce(path: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
       if (v === undefined || v === null) continue;
@@ -137,6 +177,20 @@ function mergeById<T extends { upgradedSmartPlus: boolean }>(legacy: T[], smart:
   return [...map.values()];
 }
 
+/**
+ * Smart+ (upgraded) endpoints are not served on every host: the sandbox answers HTTP 404 with a non-JSON body
+ * (docs/superpowers/specs/2026-12-13-tiktok-test-account-plan.md, step 2 result). Treat 404 as "no Smart+ here";
+ * every other failure (auth, rate limit, 5xx, code != 0) still propagates. Use ONLY for the smart_plus calls.
+ */
+async function optionalSmartPlus(fn: () => Promise<Record<string, unknown>[]>): Promise<Record<string, unknown>[]> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof PlatformError && e.status === 404) return [];
+    throw e;
+  }
+}
+
 export async function fetchTikTokCampaigns(c: TikTokClient, advertiserId: string): Promise<TikTokCampaign[]> {
   const parse = (r: Record<string, unknown>): TikTokCampaign => ({
     campaignId: str(r.campaign_id),
@@ -150,7 +204,7 @@ export async function fetchTikTokCampaigns(c: TikTokClient, advertiserId: string
   });
   const params = { advertiser_id: advertiserId };
   const legacy = (await c.getAll('campaign/get/', params)).map(parse);
-  const smart = (await c.getAll('smart_plus/campaign/get/', params)).map(parse);
+  const smart = (await optionalSmartPlus(() => c.getAll('smart_plus/campaign/get/', params))).map(parse);
   return mergeById(legacy, smart, (r) => r.campaignId);
 }
 
@@ -175,7 +229,7 @@ export async function fetchTikTokAdGroups(c: TikTokClient, advertiserId: string,
   for (let i = 0; i < campaignIds.length; i += 100) {
     const params = { advertiser_id: advertiserId, filtering: { campaign_ids: campaignIds.slice(i, i + 100) } };
     legacy.push(...(await c.getAll('adgroup/get/', params)).map(parse));
-    smart.push(...(await c.getAll('smart_plus/adgroup/get/', params)).map(parse));
+    smart.push(...(await optionalSmartPlus(() => c.getAll('smart_plus/adgroup/get/', params))).map(parse));
   }
   return mergeById(legacy, smart, (r) => r.adgroupId);
 }

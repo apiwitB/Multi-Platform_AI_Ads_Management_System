@@ -64,7 +64,9 @@ describe('TikTok client', () => {
 
   it('code 40100 throws RATE_LIMIT', async () => {
     const { fetchImpl } = fake(() => ({ code: 40100, message: 'slow down' }));
-    const err = (await mk(fetchImpl).get('x/', { advertiser_id: '1' }).catch((e: unknown) => e)) as PlatformError;
+    // maxRetries: 0 -> only checks the code mapping (retry behaviour is covered in 'TikTok rate limiting').
+    const c = createTikTokClient({ baseUrl: 'https://t.test/open_api', version: 'v1.3', accessToken: 'tok', allowAdvertiser: () => true, fetchImpl, maxRetries: 0 });
+    const err = (await c.get('x/', { advertiser_id: '1' }).catch((e: unknown) => e)) as PlatformError;
     expect(err.code).toBe('RATE_LIMIT');
     expect(err.retriable).toBe(true);
   });
@@ -177,5 +179,147 @@ describe('TikTok fetchers', () => {
     expect(q.get('data_level')).toBe('AUCTION_ADGROUP');
     expect(JSON.parse(q.get('dimensions')!)).toEqual(['adgroup_id', 'stat_time_day']);
     expect(JSON.parse(q.get('metrics')!)).toContain('complete_payment');
+  });
+});
+
+// fetch fake that can answer with an arbitrary HTTP status and raw body.
+function fakeRaw(handler: (url: URL) => { status: number; body: string }) {
+  const calls: URL[] = [];
+  const fetchImpl = (async (url: string | URL) => {
+    const u = new URL(String(url));
+    calls.push(u);
+    const r = handler(u);
+    return new Response(r.body, { status: r.status });
+  }) as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+const legacyCampaign = { campaign_id: '1', campaign_name: 'L1', operation_status: 'ENABLE', budget_mode: 'BUDGET_MODE_DAY', budget: '10' };
+
+describe('TikTok smart_plus availability (docs/superpowers/specs/2026-12-13-tiktok-test-account-plan.md step 2)', () => {
+  it('smart_plus HTTP 404 (non-JSON) -> legacy campaigns still returned', async () => {
+    const { fetchImpl } = fakeRaw((u) =>
+      u.pathname.includes('smart_plus') ? { status: 404, body: 'Not Found' } : { status: 200, body: JSON.stringify(ok([legacyCampaign])) },
+    );
+    const out = await fetchTikTokCampaigns(mk(fetchImpl), '1');
+    expect(out.map((c) => c.campaignId)).toEqual(['1']);
+    expect(out[0]!.upgradedSmartPlus).toBe(false);
+  });
+
+  it('smart_plus HTTP 404 -> legacy ad groups still returned', async () => {
+    const { fetchImpl } = fakeRaw((u) =>
+      u.pathname.includes('smart_plus')
+        ? { status: 404, body: 'Not Found' }
+        : { status: 200, body: JSON.stringify(ok([{ adgroup_id: 'g1', adgroup_name: 'G', campaign_id: 'c1' }])) },
+    );
+    const out = await fetchTikTokAdGroups(mk(fetchImpl), '1', ['c1']);
+    expect(out.map((g) => g.adgroupId)).toEqual(['g1']);
+  });
+
+  it('smart_plus HTTP 500 still throws', async () => {
+    const { fetchImpl } = fakeRaw((u) =>
+      u.pathname.includes('smart_plus') ? { status: 500, body: 'oops' } : { status: 200, body: JSON.stringify(ok([legacyCampaign])) },
+    );
+    const err = (await fetchTikTokCampaigns(mk(fetchImpl), '1').catch((e: unknown) => e)) as PlatformError;
+    expect(err).toBeInstanceOf(PlatformError);
+    expect(err.status).toBe(500);
+  });
+
+  it('smart_plus code 40001 still throws AUTH', async () => {
+    const { fetchImpl } = fakeRaw((u) =>
+      u.pathname.includes('smart_plus')
+        ? { status: 200, body: JSON.stringify({ code: 40001, message: 'bad token' }) }
+        : { status: 200, body: JSON.stringify(ok([legacyCampaign])) },
+    );
+    const err = (await fetchTikTokCampaigns(mk(fetchImpl), '1').catch((e: unknown) => e)) as PlatformError;
+    expect(err.code).toBe('AUTH');
+  });
+
+  it('a 404 on the legacy endpoint is NOT swallowed', async () => {
+    const { fetchImpl } = fakeRaw(() => ({ status: 404, body: 'Not Found' }));
+    const err = (await fetchTikTokCampaigns(mk(fetchImpl), '1').catch((e: unknown) => e)) as PlatformError;
+    expect(err.status).toBe(404);
+  });
+});
+
+describe('TikTok rate limiting', () => {
+  const rate = { code: 40100, message: 'QPS limit' };
+  function mkRl(
+    fetchImpl: typeof fetch,
+    extra: { minIntervalMs?: number; maxRetries?: number; allow?: (id: string) => boolean } = {},
+  ) {
+    let t = 0;
+    const sleeps: number[] = [];
+    const client = createTikTokClient({
+      baseUrl: 'https://t.test/open_api',
+      version: 'v1.3',
+      accessToken: 'tok',
+      allowAdvertiser: extra.allow ?? (() => true),
+      fetchImpl,
+      ...(extra.minIntervalMs !== undefined ? { minIntervalMs: extra.minIntervalMs } : {}),
+      ...(extra.maxRetries !== undefined ? { maxRetries: extra.maxRetries } : {}),
+      sleep: async (ms: number) => {
+        sleeps.push(ms);
+        t += ms;
+      },
+      now: () => t,
+    });
+    return { client, sleeps };
+  }
+
+  it('40100 twice then success -> returns data, sleeps 1000 then 2000', async () => {
+    let n = 0;
+    const { calls, fetchImpl } = fake(() => (++n <= 2 ? rate : ok([{ a: 1 }])));
+    const { client, sleeps } = mkRl(fetchImpl);
+    const data = await client.get('x/', { advertiser_id: '1' });
+    expect(data.list).toEqual([{ a: 1 }]);
+    expect(calls.length).toBe(3);
+    expect(sleeps).toEqual([1000, 2000]);
+  });
+
+  it('40100 forever -> RATE_LIMIT after 1 + 3 calls, backoff 1/2/4 s', async () => {
+    const { calls, fetchImpl } = fake(() => rate);
+    const { client, sleeps } = mkRl(fetchImpl);
+    const err = (await client.get('x/', { advertiser_id: '1' }).catch((e: unknown) => e)) as PlatformError;
+    expect(err).toBeInstanceOf(PlatformError);
+    expect(err.code).toBe('RATE_LIMIT');
+    expect(calls.length).toBe(4);
+    expect(sleeps).toEqual([1000, 2000, 4000]);
+  });
+
+  it('AUTH 40105 is not retried', async () => {
+    const { calls, fetchImpl } = fake(() => ({ code: 40105, message: 'expired' }));
+    const { client, sleeps } = mkRl(fetchImpl);
+    const err = (await client.get('x/', { advertiser_id: '1' }).catch((e: unknown) => e)) as PlatformError;
+    expect(err.code).toBe('AUTH');
+    expect(calls.length).toBe(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('minIntervalMs 1100: second back-to-back get waits ~1100', async () => {
+    const { calls, fetchImpl } = fake(() => ok([]));
+    const { client, sleeps } = mkRl(fetchImpl, { minIntervalMs: 1100 });
+    await client.get('x/', { advertiser_id: '1' });
+    expect(sleeps).toEqual([]);
+    await client.get('x/', { advertiser_id: '1' });
+    expect(sleeps).toEqual([1100]);
+    expect(calls.length).toBe(2);
+  });
+
+  it('concurrent gets are serialized by minIntervalMs', async () => {
+    const { calls, fetchImpl } = fake(() => ok([]));
+    const { client, sleeps } = mkRl(fetchImpl, { minIntervalMs: 1100 });
+    await Promise.all([1, 2, 3].map(() => client.get('x/', { advertiser_id: '1' })));
+    expect(calls.length).toBe(3);
+    expect(sleeps).toEqual([1100, 1100]);
+  });
+
+  it('disallowed advertiser -> PERMISSION, no fetch, no sleep, no retry', async () => {
+    const { calls, fetchImpl } = fake(() => ok([]));
+    const { client, sleeps } = mkRl(fetchImpl, { minIntervalMs: 1100, allow: () => false });
+    const err = (await client.get('x/', { advertiser_id: '9' }).catch((e: unknown) => e)) as PlatformError;
+    expect(err.code).toBe('PERMISSION');
+    expect(calls.length).toBe(0);
+    expect(sleeps).toEqual([]);
   });
 });
