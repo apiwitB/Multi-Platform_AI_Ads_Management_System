@@ -16,7 +16,7 @@ const LEVELS: Array<{ id: PerformanceLevel; label: string }> = [
   { id: 'search_term', label: 'Search term' },
 ];
 const STATUS_LABEL: Record<string, string> = {
-  ENABLED: 'เปิด', PAUSED: 'หยุด', REMOVED: 'ลบแล้ว',
+  ENABLED: 'เปิด', PAUSED: 'หยุด', REMOVED: 'ลบแล้ว', ENABLE: 'เปิด', DISABLE: 'หยุด', DELETE: 'ลบแล้ว',
   NONE: 'ยังไม่จัดการ', ADDED: 'เพิ่มเป็น keyword แล้ว', EXCLUDED: 'ตัดออกแล้ว', ADDED_EXCLUDED: 'เพิ่มและตัดออก',
 };
 const FILTER_KEYS = ['campaign_id', 'ad_group_id', 'status', 'match_type', 'q', 'waste'] as const;
@@ -35,7 +35,7 @@ type Column = { id: string; label: string; type: 'text' | 'number'; value: (r: P
 const pct = (v: number | null) => (v === null ? '—' : `${formatNumber(v * 100, 1)}%`);
 const money = (v: number | null, cur: string) => (v === null ? '—' : formatMoney(v, cur));
 
-function columnsFor(level: PerformanceLevel): Column[] {
+function columnsFor(level: PerformanceLevel, tiktok: boolean): Column[] {
   const name: Column = {
     id: 'name', label: level === 'campaign' ? 'แคมเปญ' : level === 'ad_group' ? 'Ad group' : level === 'keyword' ? 'Keyword' : 'Search term', type: 'text', value: (r) => r.name,
     render: (r) => <><span className="block max-w-72 truncate font-medium text-fg" title={r.name}>{r.name}</span>
@@ -49,7 +49,7 @@ function columnsFor(level: PerformanceLevel): Column[] {
   const conv = (v: number | null) => (v === null ? '—' : formatNumber(v, 2));
   const cols: Column[] = [name, status];
   if (level === 'keyword') cols.push({ id: 'matchType', label: 'Match', type: 'text', value: (r) => r.matchType, render: (r) => <span className="text-xs">{r.matchType ?? '—'}</span> });
-  if (level === 'campaign') cols.push(n('budget', 'งบ/วัน', money));
+  if (level === 'campaign' || (tiktok && level === 'ad_group')) cols.push(n('budget', 'งบ', money));
   cols.push(n('cost', 'ค่าใช้จ่าย', money), n('impressions', 'Impr.', count), n('clicks', 'คลิก', count), n('ctr', 'CTR', pct), n('cpc', 'CPC', money),
     n('conversions', 'Conv.', conv), n('cvr', 'Conv. rate', pct), n('cpa', 'CPA', money));
   if (level === 'campaign') cols.push(n('roas', 'ROAS', (v) => (v === null ? '—' : `${formatNumber(v, 2)} เท่า`)));
@@ -63,7 +63,8 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
 const collator = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
 
 function PerformanceTable({ view, level }: { view: PerformanceView; level: PerformanceLevel }) {
-  const columns = useMemo(() => columnsFor(level), [level]);
+  const tiktok = view.account.platform === 'tiktok';
+  const columns = useMemo(() => columnsFor(level, tiktok), [level, tiktok]);
   const [sort, setSort] = useState<{ id: string; dir: 'ascending' | 'descending' } | null>(null);
   const [limit, setLimit] = useState(RENDER_STEP);
   const [announce, setAnnounce] = useState('');
@@ -162,6 +163,8 @@ function PerformanceContent() {
   const opts = v?.options;
   const adGroups = (opts?.adGroups ?? []).filter((g) => !draft.campaign_id || g.campaignId === draft.campaign_id);
   const isGoogle = v?.account.platform === 'google';
+  const isTikTok = v?.account.platform === 'tiktok';
+  const levelUnsupported = !isGoogle && (isTikTok ? level === 'keyword' || level === 'search_term' : level !== 'campaign');
 
   if (accounts.loading) return <LoadingState label="กำลังโหลดบัญชี…" />;
   if (accounts.error) return <ErrorState message={accounts.error} onRetry={accounts.reload} />;
@@ -230,19 +233,21 @@ function PerformanceContent() {
         {v.window ? <>{v.range} วัน: {v.window.from} ถึง {v.window.to}</> : `ยังไม่มีข้อมูลช่วง ${v.range} วัน`}
         {level === 'campaign' && v.daysWithData !== null && ` · มีข้อมูล ${v.daysWithData} จาก ${v.range} วัน`}
         {level !== 'campaign' && v.window && ' · จากการ sync ครั้งล่าสุด'}
-        {level === 'ad_group' && ' · รวมจาก keyword ในกลุ่ม'}
+        {level === 'ad_group' && isGoogle && ' · รวมจาก keyword ในกลุ่ม'}
         {!v.account.isTest && ' · บัญชีนี้ไม่ใช่บัญชีทดสอบ: ดูได้อย่างเดียว ระบบไม่ apply การเปลี่ยนใน demo'}
       </p>
       <div className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
-        <Tile label="ค่าใช้จ่าย" value={formatMoney(v.totals.cost, v.account.currency)} />
-        <Tile label="Impressions" value={formatNumber(v.totals.impressions)} />
-        <Tile label="คลิก" value={formatNumber(v.totals.clicks)} note={`CTR ${pct(v.totals.ctr)}`} />
-        <Tile label="Conversions" value={formatNumber(v.totals.conversions, 2)} />
-        <Tile label="CPA" value={money(v.totals.cpa, v.account.currency)} note="ค่าใช้จ่าย ÷ conversions" />
-        <Tile label="มูลค่า conversion" value={v.totals.conversionsValue === null ? '—' : formatMoney(v.totals.conversionsValue, v.account.currency)} note={v.totals.conversionsValue === null ? 'ไม่มีในระดับนี้' : undefined} />
+        {/* No metric rows at all (e.g. TikTok sandbox): show "—", never a made-up 0 (iron rule 6). */}
+        <Tile label="ค่าใช้จ่าย" value={noNumbers ? '—' : formatMoney(v.totals.cost, v.account.currency)} />
+        <Tile label="Impressions" value={noNumbers ? '—' : formatNumber(v.totals.impressions)} />
+        <Tile label="คลิก" value={noNumbers ? '—' : formatNumber(v.totals.clicks)} note={noNumbers ? undefined : `CTR ${pct(v.totals.ctr)}`} />
+        <Tile label="Conversions" value={noNumbers ? '—' : formatNumber(v.totals.conversions, 2)} />
+        <Tile label="CPA" value={noNumbers ? '—' : money(v.totals.cpa, v.account.currency)} note="ค่าใช้จ่าย ÷ conversions" />
+        <Tile label="มูลค่า conversion" value={noNumbers || v.totals.conversionsValue === null ? '—' : formatMoney(v.totals.conversionsValue, v.account.currency)} note={!noNumbers && v.totals.conversionsValue === null ? 'ไม่มีในระดับนี้' : undefined} />
       </div>
-      {!isGoogle && level !== 'campaign'
-        ? <EmptyState title="ยังไม่มีข้อมูลระดับนี้" description="ตอนนี้เก็บ ad group, keyword และ search term เฉพาะบัญชี Google" />
+      {isTikTok && v.available === null && (level === 'campaign' || level === 'ad_group') && <p role="note" className="mb-4 rounded-lg border border-line bg-subtle px-4 py-3 text-sm text-fg-2">ยังไม่มีตัวเลขจาก TikTok ในช่วงนี้ (แสดงโครงสร้างจาก sync ล่าสุด)</p>}
+      {levelUnsupported
+        ? <EmptyState title="ยังไม่มีข้อมูลระดับนี้" description={isTikTok ? 'TikTok เก็บตัวเลขระดับแคมเปญและ ad group เท่านั้น' : 'ตอนนี้เก็บ keyword และ search term เฉพาะบัญชี Google'} />
         : v.count === 0
           ? <EmptyState title={v.total === 0 ? `ยังไม่มีข้อมูลช่วง ${v.range} วัน` : 'ไม่มีรายการที่ตรงกับตัวกรอง'} description={v.total === 0 ? 'ข้อมูลจะมาหลัง sync ครั้งถัดไป (กด "วิเคราะห์ตอนนี้" ที่หน้าประวัติการรัน) หรือลองเลือกช่วงเวลาอื่น' : 'ลองล้างตัวกรองบางตัว'} />
           : <PerformanceTable view={v} level={level} />}

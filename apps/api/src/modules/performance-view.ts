@@ -24,21 +24,22 @@ export interface PerformanceFilters {
 export interface PerformanceRow {
   key: string; name: string; campaignId: string; campaignName: string; adGroupId: string | null; adGroupName: string | null;
   matchType: string | null; status: string; channelType: string | null; budget: number | null; days: number | null;
-  cost: number; clicks: number; impressions: number; conversions: number; conversionsValue: number | null;
+  /** null = no synced daily row in the range (TikTok structure with no numbers yet); never 0 (iron rule #6). */
+  cost: number | null; clicks: number | null; impressions: number | null; conversions: number | null; conversionsValue: number | null;
   ctr: number | null; cpc: number | null; cvr: number | null; cpa: number | null; roas: number | null;
 }
 
 export interface Totals { cost: number; clicks: number; impressions: number; conversions: number; conversionsValue: number | null; cpa: number | null; ctr: number | null }
 
 const num = (v: string | number): number => Number(v) || 0;
-const div = (a: number, b: number): number | null => (b > 0 ? a / b : null);
+const div = (a: number | null, b: number | null): number | null => (a !== null && b !== null && b > 0 ? a / b : null);
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 function withRatios(r: Omit<PerformanceRow, 'ctr' | 'cpc' | 'cvr' | 'cpa' | 'roas'>): PerformanceRow {
   return {
     ...r,
-    cost: round2(r.cost),
-    conversions: round2(r.conversions),
+    cost: r.cost === null ? null : round2(r.cost),
+    conversions: r.conversions === null ? null : round2(r.conversions),
     ctr: div(r.clicks, r.impressions),
     cpc: div(r.cost, r.clicks),
     cvr: div(r.conversions, r.clicks),
@@ -115,18 +116,99 @@ export function applyFilters(rows: PerformanceRow[], f: PerformanceFilters): Per
     && (!f.status || r.status === f.status)
     && (!f.matchType || r.matchType === f.matchType)
     && (!q || r.name.toLowerCase().includes(q) || r.campaignName.toLowerCase().includes(q) || (r.adGroupName ?? '').toLowerCase().includes(q))
-    && (!f.waste || (r.cost > 0 && r.conversions === 0)));
+    && (!f.waste || (r.cost !== null && r.cost > 0 && r.conversions === 0)));
 }
 
 export function totalsOf(rows: PerformanceRow[]): Totals {
-  const cost = round2(rows.reduce((s, r) => s + r.cost, 0));
-  const clicks = rows.reduce((s, r) => s + r.clicks, 0);
-  const impressions = rows.reduce((s, r) => s + r.impressions, 0);
-  const conversions = round2(rows.reduce((s, r) => s + r.conversions, 0));
+  // Rows without metrics (null) are skipped, not counted as 0.
+  const cost = round2(rows.reduce((s, r) => s + (r.cost ?? 0), 0));
+  const clicks = rows.reduce((s, r) => s + (r.clicks ?? 0), 0);
+  const impressions = rows.reduce((s, r) => s + (r.impressions ?? 0), 0);
+  const conversions = round2(rows.reduce((s, r) => s + (r.conversions ?? 0), 0));
   const hasValue = rows.some((r) => r.conversionsValue !== null);
   const conversionsValue = hasValue ? round2(rows.reduce((s, r) => s + (r.conversionsValue ?? 0), 0)) : null;
   return { cost, clicks, impressions, conversions, conversionsValue, cpa: div(cost, conversions), ctr: div(clicks, impressions) };
 }
 
 /** Sorted by cost (highest first) so the money is on top by default. */
-export const byCostDesc = (a: PerformanceRow, b: PerformanceRow): number => b.cost - a.cost;
+export const byCostDesc = (a: PerformanceRow, b: PerformanceRow): number => {
+  if (a.cost === null) return b.cost === null ? 0 : 1; // rows without numbers sink to the bottom
+  if (b.cost === null) return -1;
+  return b.cost - a.cost;
+};
+
+// ---- TikTok: structure (ad_entities) merged with ad-group daily rows (daily_metrics level 'adgroup', parent = campaign) ----
+export interface EntityIn { level: string; externalId: string; parentExternalId: string | null; name: string; status: string; budget: string | null }
+export interface TikTokDailyIn {
+  entityExternalId: string; parentExternalId: string | null; entityName: string; date: string; status: string;
+  cost: string; clicks: number; impressions: number; conversions: string; conversionsValue: string;
+}
+
+/** Daily status is stored as "ENABLE/SECONDARY"; the operation status is the part before the slash. */
+const opStatus = (s: string): string => s.split('/')[0] ?? '';
+
+/** Real metrics summed over a set of daily rows; null when the set is empty (never 0). */
+function metricsOf(days: TikTokDailyIn[]): Pick<PerformanceRow, 'cost' | 'clicks' | 'impressions' | 'conversions' | 'conversionsValue' | 'days'> {
+  if (days.length === 0) return { cost: null, clicks: null, impressions: null, conversions: null, conversionsValue: null, days: null };
+  const sum = (f: (d: TikTokDailyIn) => number) => days.reduce((s, d) => s + f(d), 0);
+  return {
+    cost: sum((d) => num(d.cost)), clicks: sum((d) => d.clicks), impressions: sum((d) => d.impressions),
+    conversions: sum((d) => num(d.conversions)), conversionsValue: sum((d) => num(d.conversionsValue)),
+    days: new Set(days.map((d) => d.date)).size,
+  };
+}
+const latestOf = (days: TikTokDailyIn[]): TikTokDailyIn | undefined => days.reduce<TikTokDailyIn | undefined>((a, b) => (!a || b.date > a.date ? b : a), undefined);
+const groupBy = (days: TikTokDailyIn[], key: (d: TikTokDailyIn) => string): Map<string, TikTokDailyIn[]> => {
+  const by = new Map<string, TikTokDailyIn[]>();
+  for (const d of days) { const k = key(d); by.set(k, [...(by.get(k) ?? []), d]); }
+  return by;
+};
+const budgetOf = (e: EntityIn | undefined): number | null => (e && e.budget !== null ? num(e.budget) : null);
+
+/** Campaign names from stored structure (campaign entities). */
+export function entityCampaignNames(entities: EntityIn[]): Map<string, string> {
+  return new Map(entities.filter((e) => e.level === 'campaign').map((e) => [e.externalId, e.name]));
+}
+
+/** TikTok campaign rows: every stored campaign (or any parent id seen in daily rows) with metrics summed from its ad-group daily rows. */
+export function tiktokCampaignRows(entities: EntityIn[], inRange: TikTokDailyIn[]): PerformanceRow[] {
+  const camps = new Map(entities.filter((e) => e.level === 'campaign').map((e) => [e.externalId, e]));
+  const byCampaign = groupBy(inRange.filter((d) => d.parentExternalId), (d) => d.parentExternalId!);
+  const ids = [...new Set([...camps.keys(), ...byCampaign.keys()])];
+  return ids.map((id) => {
+    const e = camps.get(id);
+    const days = byCampaign.get(id) ?? [];
+    const last = latestOf(days);
+    const name = e?.name || id;
+    return withRatios({
+      key: id, name, campaignId: id, campaignName: name, adGroupId: null, adGroupName: null, matchType: null,
+      status: e ? e.status : opStatus(last?.status ?? ''), channelType: null, budget: budgetOf(e), ...metricsOf(days),
+    });
+  });
+}
+
+/** TikTok ad-group rows: every stored ad group (or any seen in daily rows) with its own daily metrics, null when none in range. */
+export function tiktokAdGroupRows(entities: EntityIn[], inRange: TikTokDailyIn[]): PerformanceRow[] {
+  const groups = new Map(entities.filter((e) => e.level === 'ad_group').map((e) => [e.externalId, e]));
+  const campNames = entityCampaignNames(entities);
+  const byGroup = groupBy(inRange, (d) => d.entityExternalId);
+  const ids = [...new Set([...groups.keys(), ...byGroup.keys()])];
+  return ids.map((id) => {
+    const e = groups.get(id);
+    const days = byGroup.get(id) ?? [];
+    const last = latestOf(days);
+    const name = e?.name || last?.entityName || id;
+    const campaignId = e?.parentExternalId ?? last?.parentExternalId ?? '';
+    return withRatios({
+      key: id, name, campaignId, campaignName: campNames.get(campaignId) ?? campaignId, adGroupId: id, adGroupName: name, matchType: null,
+      status: e ? e.status : opStatus(last?.status ?? ''), channelType: null, budget: budgetOf(e), ...metricsOf(days),
+    });
+  });
+}
+
+/** Bangkok (UTC+7) calendar day before `now`, as YYYY-MM-DD. */
+export function bangkokYesterday(now: Date): string {
+  const t = new Date(now.getTime() + 7 * 3_600_000);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+}

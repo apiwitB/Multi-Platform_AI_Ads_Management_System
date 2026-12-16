@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { adGroupRows, applyFilters, campaignNames, campaignRows, keywordRows, searchTermRows, totalsOf, type DailyIn, type KeywordIn } from './performance-view.js';
+import {
+  adGroupRows, applyFilters, bangkokYesterday, byCostDesc, campaignNames, campaignRows, keywordRows, searchTermRows, tiktokAdGroupRows, tiktokCampaignRows, totalsOf,
+  type DailyIn, type EntityIn, type KeywordIn, type TikTokDailyIn,
+} from './performance-view.js';
 
 const day = (over: Partial<DailyIn>): DailyIn => ({
   entityExternalId: 'c1', entityName: 'Search A', date: '2026-12-01', status: 'ENABLED', channelType: 'SEARCH',
@@ -72,5 +75,59 @@ describe('totalsOf', () => {
   });
   it('null CPA without conversions', () => {
     expect(totalsOf([]).cpa).toBeNull();
+  });
+});
+
+describe('TikTok structure + daily merge', () => {
+  const ent = (o: Partial<EntityIn>): EntityIn => ({ level: 'ad_group', externalId: 'g1', parentExternalId: 'c1', name: 'Group 1', status: 'ENABLE', budget: '300.00', ...o });
+  const td = (o: Partial<TikTokDailyIn>): TikTokDailyIn => ({
+    entityExternalId: 'g1', parentExternalId: 'c1', entityName: 'Group 1', date: '2026-12-01', status: 'ENABLE/ADGROUP_STATUS_DELIVERY_OK',
+    cost: '40.00', clicks: 10, impressions: 200, conversions: '2.00', conversionsValue: '80.00', ...o,
+  });
+  const entities = [
+    ent({ level: 'campaign', externalId: 'c1', parentExternalId: null, name: 'Camp 1', budget: '500.00' }),
+    ent({}), ent({ externalId: 'g2', name: 'Group 2', budget: null }),
+    ent({ level: 'campaign', externalId: 'c2', parentExternalId: null, name: 'Camp 2', budget: null }),
+    ent({ externalId: 'g3', parentExternalId: 'c2', name: 'Group 3' }),
+  ];
+  const daily = [td({}), td({ date: '2026-12-02', cost: '60.00', clicks: 20, conversions: '0.00' }), td({ entityExternalId: 'g2', cost: '10.00', clicks: 5, impressions: 50, conversions: '1.00' })];
+
+  it('aggregates campaign metrics from ad-group daily rows and keeps entities without rows as null', () => {
+    const rows = tiktokCampaignRows(entities, daily);
+    const c1 = rows.find((r) => r.key === 'c1')!;
+    expect(c1).toMatchObject({ name: 'Camp 1', budget: 500, cost: 110, clicks: 35, impressions: 450, conversions: 3, days: 2, status: 'ENABLE' });
+    expect(c1.cpa).toBeCloseTo(110 / 3);
+    const c2 = rows.find((r) => r.key === 'c2')!;
+    expect(c2).toMatchObject({ name: 'Camp 2', budget: null, cost: null, clicks: null, impressions: null, conversions: null, conversionsValue: null, ctr: null, cpa: null, roas: null, days: null });
+  });
+  it('uses distinct parent ids from daily rows when no campaign is stored', () => {
+    const rows = tiktokCampaignRows([], daily);
+    expect(rows.map((r) => r.key)).toEqual(['c1']);
+    expect(rows[0]).toMatchObject({ name: 'c1', cost: 110 });
+  });
+  it('ad group rows: own metrics, null when no daily row, campaign name from structure', () => {
+    const rows = tiktokAdGroupRows(entities, daily);
+    expect(rows.find((r) => r.key === 'g1')).toMatchObject({ cost: 100, campaignId: 'c1', campaignName: 'Camp 1', budget: 300 });
+    expect(rows.find((r) => r.key === 'g2')).toMatchObject({ cost: 10, budget: null });
+    expect(rows.find((r) => r.key === 'g3')).toMatchObject({ cost: null, clicks: null, cvr: null, campaignName: 'Camp 2' });
+  });
+  it('keeps daily-only ad groups that are missing from the structure', () => {
+    const rows = tiktokAdGroupRows([], [td({ entityExternalId: 'gx', entityName: 'Orphan' })]);
+    expect(rows[0]).toMatchObject({ key: 'gx', name: 'Orphan', status: 'ENABLE', campaignId: 'c1' });
+  });
+  it('filters still work and waste ignores null rows', () => {
+    const rows = tiktokAdGroupRows(entities, daily);
+    expect(applyFilters(rows, { campaignId: 'c2' }).map((r) => r.key)).toEqual(['g3']);
+    expect(applyFilters(rows, { q: 'group 2' }).map((r) => r.key)).toEqual(['g2']);
+    expect(applyFilters(rows, { waste: true })).toEqual([]);
+  });
+  it('sorts null-metric rows last and totals only count real rows', () => {
+    const rows = tiktokAdGroupRows(entities, daily).sort(byCostDesc);
+    expect(rows.map((r) => r.key)).toEqual(['g1', 'g2', 'g3']);
+    expect(totalsOf(rows)).toMatchObject({ cost: 110, clicks: 35, conversions: 3 });
+  });
+  it('bangkokYesterday uses UTC+7', () => {
+    expect(bangkokYesterday(new Date('2026-12-13T18:00:00Z'))).toBe('2026-12-13'); // already 14th in Bangkok
+    expect(bangkokYesterday(new Date('2026-12-13T05:00:00Z'))).toBe('2026-12-12');
   });
 });

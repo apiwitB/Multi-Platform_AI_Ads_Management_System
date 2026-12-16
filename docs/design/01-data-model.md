@@ -78,6 +78,7 @@ Indexes สำคัญ:
 | ตาราง | คอลัมน์ | หมายเหตุ |
 |---|---|---|
 | `platform_calls` | id, org_id, proposal_id?, run_id?, platform, step (read/validate/mutate/read_back/sync), method, url (ไม่มี token), request jsonb (redacted), response jsonb (ตัดที่ 64KB), http_status, ok, error_code, duration_ms, at | หลักฐานทุกการยิง · **สร้างแล้ว** (migration `0015_overrated_warbound` + RLS `0016_platform_calls_rls`) · helper `recordPlatformCall` ใน `@ads/db` redact token/ตัด response 64KB · บันทึกจาก execute job (read/mutate/read_back) และ analyze/sync (step `sync`: มี `run_id`, response เก็บเฉพาะจำนวนแถว `{rows:n}` ไม่เก็บ payload) |
+| `ad_entities` | id, org_id, ad_account_id, platform, level (`campaign`/`ad_group`), external_id, parent_external_id (campaign ของ ad group), name, status (operation_status), budget? (campaign: เฉพาะเมื่อ budget_mode ไม่ใช่ INFINITE · ad group: เฉพาะ DAY/TOTAL), budget_mode, is_smart_plus, synced_at | โครงสร้างแคมเปญ/ad group ที่ sync มา (ตอนนี้เฉพาะ TikTok) เพื่อให้เห็นรายการที่ยังไม่มีค่าใช้จ่าย · UNIQUE(org_id, ad_account_id, level, external_id) · **สร้างแล้ว** (migration `0017_ad_entities` + RLS `0018_ad_entities_rls`) |
 | `audit_log` | id, org_id, at, actor_type, actor_id, actor_name, action (proposal.applied, settings.updated, kill_switch.on, credential.updated, login…), target_type, target_id, before jsonb, after jsonb, ip | **append-only**: `REVOKE UPDATE, DELETE` จาก role แอป + trigger กัน |
 | `settings` | org_id, scope (org/account), ad_account_id?, values jsonb, version int, updated_by, updated_at | validate ด้วย Zod ก่อนเขียน |
 | `settings_history` | id, org_id, scope, ad_account_id, version, values, updated_by, at | |
@@ -110,6 +111,7 @@ erDiagram
 |---|---|
 | daily_metrics, proposals, events, measurements, audit_log | ถาวร |
 | keyword_stats, search_term_stats | ค่าล่าสุดเท่านั้น ต่อช่วง `range_days` 7/30/90 (แทนทั้งชุดต่อบัญชี+ช่วงทุกครั้งที่ sync Google; sync ยังดึง campaign daily ย้อน 90 วัน; ไว้ให้หน้า `/insights/performance` ดู กฎไม่ได้อ่านจากตารางนี้) |
+| ad_entities | ค่าล่าสุดเท่านั้น (แทนทั้งชุดของบัญชีทุกครั้งที่ sync TikTok) |
 | platform_calls.response, ai_calls.input/output | 180 วัน (แล้วเก็บเฉพาะ metadata) |
 | webhook_events.payload, outbox ที่ sent | 90 วัน |
 | raw jsonb ใน entities | ค่าล่าสุดเท่านั้น |

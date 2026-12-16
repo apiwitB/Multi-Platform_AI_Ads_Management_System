@@ -218,7 +218,8 @@ export type PerformanceLevel = 'campaign' | 'ad_group' | 'keyword' | 'search_ter
 export interface PerformanceRow {
   key: string; name: string; campaignId: string; campaignName: string; adGroupId: string | null; adGroupName: string | null;
   matchType: string | null; status: string; channelType: string | null; budget: number | null; days: number | null;
-  cost: number; clicks: number; impressions: number; conversions: number; conversionsValue: number | null;
+  /** null = TikTok entity with no synced numbers in the range (shown as —). */
+  cost: number | null; clicks: number | null; impressions: number | null; conversions: number | null; conversionsValue: number | null;
   ctr: number | null; cpc: number | null; cvr: number | null; cpa: number | null; roas: number | null;
 }
 export interface PerformanceView {

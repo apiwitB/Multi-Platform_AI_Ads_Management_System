@@ -120,6 +120,20 @@
       "when": 1797144441992,
       "tag": "0016_platform_calls_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797148399599,
+      "tag": "0017_ad_entities",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797148400412,
+      "tag": "0018_ad_entities_rls",
+      "breakpoints": true
     }
   ]
 }

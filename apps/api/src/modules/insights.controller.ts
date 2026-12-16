@@ -1,12 +1,13 @@
 import { BadRequestException, Controller, Get, Inject, NotFoundException, Query, Req, UseGuards } from '@nestjs/common';
 import { and, eq, gte, inArray } from 'drizzle-orm';
-import { adAccounts, dailyMetrics, keywordStats, measurements, proposals, searchTermStats, withOrg, type DbHandle } from '@ads/db';
+import { adAccounts, adEntities, dailyMetrics, keywordStats, measurements, proposals, searchTermStats, withOrg, type DbHandle } from '@ads/db';
 import { PLATFORMS } from '@ads/shared';
 import { AuthRequest, requireRole, SessionGuard } from '../auth/session.js';
 import { DB_HANDLE } from '../tokens.js';
 import { buildTrackRecord } from './track-record.js';
 import {
-  adGroupRows, applyFilters, byCostDesc, campaignNames, campaignRows, keywordRows, PERFORMANCE_LEVELS, searchTermRows, totalsOf,
+  adGroupRows, applyFilters, bangkokYesterday, byCostDesc, campaignNames, campaignRows, entityCampaignNames, keywordRows, PERFORMANCE_LEVELS, searchTermRows,
+  tiktokAdGroupRows, tiktokCampaignRows, totalsOf,
   type PerformanceLevel, type PerformanceRow,
 } from './performance-view.js';
 
@@ -69,6 +70,7 @@ export class InsightsController {
     return withOrg(this.handle.db, user.orgId, async (tx) => {
       const [account] = await tx.select().from(adAccounts).where(eq(adAccounts.id, accountId)).limit(1);
       if (!account) throw new NotFoundException('account not found');
+      if (account.platform === 'tiktok') return this.tiktokPerformance(tx, account, level, range, query, q);
       const daily = await tx
         .select({
           entityExternalId: dailyMetrics.entityExternalId, entityName: dailyMetrics.entityName, date: dailyMetrics.date, status: dailyMetrics.status,
@@ -121,5 +123,51 @@ export class InsightsController {
         totals: totalsOf(filtered), count: filtered.length, total: rows.length, rows: filtered,
       };
     });
+  }
+
+  /** TikTok: structure from ad_entities merged with ad-group daily rows (entity_level 'adgroup', parent = campaign). Entities without numbers keep null metrics. */
+  private async tiktokPerformance(
+    tx: Parameters<Parameters<typeof withOrg>[2]>[0], account: typeof adAccounts.$inferSelect, level: PerformanceLevel, range: number,
+    query: Record<string, string | undefined>, q: string,
+  ) {
+    const daily = await tx
+      .select({
+        entityExternalId: dailyMetrics.entityExternalId, parentExternalId: dailyMetrics.parentExternalId, entityName: dailyMetrics.entityName,
+        date: dailyMetrics.date, status: dailyMetrics.status, cost: dailyMetrics.cost, clicks: dailyMetrics.clicks, impressions: dailyMetrics.impressions,
+        conversions: dailyMetrics.conversions, conversionsValue: dailyMetrics.conversionsValue,
+      })
+      .from(dailyMetrics)
+      .where(and(eq(dailyMetrics.adAccountId, account.id), eq(dailyMetrics.entityLevel, 'adgroup')));
+    const entities = await tx
+      .select({ level: adEntities.level, externalId: adEntities.externalId, parentExternalId: adEntities.parentExternalId, name: adEntities.name, status: adEntities.status, budget: adEntities.budget })
+      .from(adEntities)
+      .where(eq(adEntities.adAccountId, account.id));
+    const dates = daily.map((d) => d.date).sort();
+    const available = dates.length ? { from: dates[0]!, to: dates.at(-1)! } : null;
+    // With no synced day at all, the window is still the selected range ending yesterday (Bangkok).
+    const to = available ? available.to : bangkokYesterday(new Date());
+    const window = { from: shiftDay(to, -(range - 1)), to };
+    const inRange = daily.filter((d) => d.date >= window.from && d.date <= window.to);
+    const daysWithData = new Set(inRange.map((d) => d.date)).size;
+
+    const supported = level === 'campaign' || level === 'ad_group';
+    const rows: PerformanceRow[] = !supported ? [] : level === 'campaign' ? tiktokCampaignRows(entities, inRange) : tiktokAdGroupRows(entities, inRange);
+
+    const names = entityCampaignNames(entities);
+    for (const r of rows) if (r.campaignId && !names.has(r.campaignId)) names.set(r.campaignId, r.campaignName);
+    const campaigns = supported ? [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) : [];
+    const adGroups = level === 'ad_group'
+      ? rows.map((r) => ({ id: r.adGroupId!, name: r.adGroupName ?? r.adGroupId!, campaignId: r.campaignId })).sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+    const statuses = [...new Set(rows.map((r) => r.status).filter(Boolean))].sort();
+    const filtered = applyFilters(rows, {
+      campaignId: query.campaign_id, adGroupId: query.ad_group_id, status: query.status, q, waste: query.waste === '1',
+    }).sort(byCostDesc);
+    return {
+      level, account: { id: account.id, name: account.name, externalId: account.externalId, platform: account.platform, currency: account.currency, isTest: account.isTest },
+      range, window, daysWithData: level === 'campaign' || level === 'ad_group' ? daysWithData : null, available,
+      options: { campaigns, adGroups, statuses, matchTypes: [] as string[] },
+      totals: totalsOf(filtered), count: filtered.length, total: rows.length, rows: filtered,
+    };
   }
 }

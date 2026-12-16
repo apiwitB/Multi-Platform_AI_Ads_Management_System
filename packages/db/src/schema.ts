@@ -247,6 +247,29 @@ export const platformCalls = pgTable(
   (t) => [index('platform_calls_org_at_idx').on(t.orgId, t.at), index('platform_calls_proposal_idx').on(t.proposalId)],
 );
 
+/** Campaign / ad-group structure synced from the platform (TikTok today), so entities with no spend still show. Replaced on each sync. */
+export const adEntities = pgTable(
+  'ad_entities',
+  {
+    id,
+    orgId: orgId(),
+    adAccountId: uuid('ad_account_id').notNull().references(() => adAccounts.id),
+    platform: platformEnum('platform').notNull(),
+    /** campaign | ad_group */
+    level: text('level').notNull(),
+    externalId: text('external_id').notNull(),
+    /** Campaign id for ad groups, null for campaigns. */
+    parentExternalId: text('parent_external_id'),
+    name: text('name').notNull(),
+    status: text('status').notNull(),
+    budget: numeric('budget', { precision: 14, scale: 2 }),
+    budgetMode: text('budget_mode').notNull().default(''),
+    isSmartPlus: boolean('is_smart_plus').notNull().default(false),
+    syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('ad_entities_uq').on(t.orgId, t.adAccountId, t.level, t.externalId)],
+);
+
 /** Append-only. Enforced by a trigger in the custom migration (rls_audit). */
 export const auditLog = pgTable(
   'audit_log',

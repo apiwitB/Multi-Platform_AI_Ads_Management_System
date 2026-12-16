@@ -13,6 +13,7 @@ import {
   type TikTokCandidate,
 } from '@ads/engine';
 import { upsertTikTokDaily } from '../sync/tiktok-daily.js';
+import { replaceTikTokEntities } from '../sync/tiktok-entities.js';
 import { bangkokDay } from '../shared/dates.js';
 import { runAnalyze, type AdapterDraft, type AnalyzeAdapter, type AnalyzeDeps, type AnalyzeOutcome } from './pipeline.js';
 
@@ -50,7 +51,10 @@ export const tiktokAdapter: AnalyzeAdapter<TikTokCandidate, TikTokSynced, TikTok
     const campaigns = await fetchTikTokCampaigns(tiktok, advertiserId);
     const adGroups = await fetchTikTokAdGroups(tiktok, advertiserId, campaigns.map((c) => c.campaignId));
     const days = await fetchTikTokAdGroupDaily(tiktok, advertiserId, reportFrom, ctx.window.syncTo, { result, value });
-    await withOrg(ctx.deps.db, ctx.orgId, (tx) => upsertTikTokDaily(tx, ctx.orgId, ctx.account.id, days, adGroups));
+    await withOrg(ctx.deps.db, ctx.orgId, async (tx) => {
+      await upsertTikTokDaily(tx, ctx.orgId, ctx.account.id, days, adGroups);
+      await replaceTikTokEntities(tx, ctx.orgId, ctx.account.id, campaigns, adGroups);
+    });
     return { campaigns, adGroups, days };
   },
 

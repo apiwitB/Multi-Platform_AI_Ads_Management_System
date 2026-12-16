@@ -61,6 +61,7 @@ API: `/dashboard/summary`, `/metrics`, `/proposals?status=pending`
 ดูอย่างเดียว ตัวเลขจริงที่ sync มา เลือกบัญชีและช่วงเวลา **7 / 30 / 90 วัน** (ค่าเริ่มต้น 30) แล้วแยกดู 4 ระดับ (แท็บ): แคมเปญ · Ad group · Keyword · Search term
 - แคมเปญ: จาก `daily_metrics` = N วันล่าสุดถึงวันล่าสุดที่มีข้อมูล และบอก "มีข้อมูล X จาก N วัน" · ROAS แสดงเฉพาะระดับนี้
 - Keyword / Search term: snapshot ต่อช่วงจาก `keyword_stats` / `search_term_stats` (`range_days` 7/30/90 = N วันถึงเมื่อวาน ณ sync ครั้งล่าสุด) · ช่วงที่ไม่มี snapshot แสดงว่ายังไม่มีข้อมูล ไม่ยืมตัวเลขช่วงอื่น · Ad group = ผลรวมของ keyword ในกลุ่ม (สถานะ = มี keyword เปิดอย่างน้อย 1 ตัว) · ตอนนี้มีเฉพาะ Google
+- TikTok: แคมเปญ/Ad group แสดงโครงสร้างจาก `ad_entities` รวมกับตัวเลขจาก `daily_metrics` ระดับ adgroup (แคมเปญ = ผลรวม ad group ในแคมเปญ) · รายการที่ไม่มีตัวเลขในช่วงนั้นแสดง — เรียงท้ายสุด ไม่แสดง 0 (กฎ 6) · ถ้ายังไม่มีตัวเลขเลยจะมีโน้ตบอก · Keyword / Search term ไม่มีสำหรับ TikTok
 - ตัวกรอง: แคมเปญ · ad group · สถานะ · match type · ค้นหาข้อความ · "ใช้เงินแต่ไม่มี conversion" (cost > 0 และ conversions = 0) · ตัวกรองอยู่ใน URL แชร์ลิงก์ได้
 - อัตราส่วน (CTR, CPC, Conv. rate, CPA, ROAS) คิดจากตัวเลขจริง ตัวหารเป็น 0 แสดง — ไม่แสดง 0 (กฎ 6) · ตารางเรียงได้ทุกคอลัมน์ (`aria-sort`), ค่าเริ่มต้นเรียงตามค่าใช้จ่าย
 
